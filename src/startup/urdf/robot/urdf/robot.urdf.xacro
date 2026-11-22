@@ -21,7 +21,7 @@
 
   <xacro:include filename="$(find startup)/urdf/robot/urdf/ros2_control.urdf.xacro" />
 
-  <xacro:robot_ros2_control robot_backend="$(arg robot_backend)" />
+  <xacro:robot_ros2_control robot_backend="$(arg robot_backend)" serial_port="$(arg serial_port)" />
 
   <xacro:macro name="gazebo_camera" params="name">
     <gazebo reference="${name}_camera_link">
@@ -91,7 +91,7 @@
           </scan>
           <range>
             <!-- Ignore close chassis returns; RGB-D covers nearby obstacles. -->
-            <min>0.5</min>
+            <min>0.05</min>
             <max>30.0</max>
             <resolution>0.01</resolution>
           </range>
