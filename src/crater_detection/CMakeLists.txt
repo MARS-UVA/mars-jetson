@@ -14,6 +14,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(PCL REQUIRED)
 find_package(pcl_conversions REQUIRED)
 
@@ -32,7 +33,7 @@ if(BUILD_TESTING)
 endif()
 
 add_executable(crater_detection src/main.cpp src/crater_detector.cpp)
-ament_target_dependencies(crater_detection rclcpp std_msgs sensor_msgs pcl_conversions)
+ament_target_dependencies(crater_detection rclcpp std_msgs sensor_msgs visualization_msgs pcl_conversions)
 
 target_link_libraries(crater_detection ${PCL_LIBRARIES})
 
