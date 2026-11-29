@@ -72,13 +72,22 @@ def test_configured_traversal_dispatches_and_maps_result(state_type, expected):
 @pytest.mark.parametrize('state_type', [
     TraverseToConstruction, TraverseToExcavation, TraverseToStart, TraverseToCenterBerm,
 ])
-def test_traversal_navigation_failure_reports_failed(state_type):
+@pytest.mark.parametrize('result, expected', [
+    ('PLANNING_FAILED', Outcome.PLANNING_FAILED),
+    ('POSSIBLY_BEACHED', Outcome.POSSIBLY_BEACHED),
+    ('NAVIGATION_IMPOSSIBLE', Outcome.NAVIGATION_IMPOSSIBLE),
+    ('CHILD_FAILED', Outcome.NAVIGATION_IMPOSSIBLE),
+    ('SERVER_UNAVAILABLE', Outcome.NAVIGATION_IMPOSSIBLE),
+    ('INVALID_GOAL', Outcome.NAVIGATION_IMPOSSIBLE),
+    ('GOAL_REJECTED', Outcome.NAVIGATION_IMPOSSIBLE),
+])
+def test_traversal_preserves_navigation_failure_category(state_type, result, expected):
     dispatch, complete = Mock(), Mock()
     state_type(lambda: ManageRobot.Goal().target_pose).start(dispatch, complete)
     _, callback = dispatch.call_args.args
-    callback('CHILD_FAILED')
-    complete.assert_called_once_with(Outcome.FAILED)
-    assert Outcome.FAILED in state_type.outcomes
+    callback(result)
+    complete.assert_called_once_with(expected)
+    assert expected in state_type.outcomes
 
 
 def test_is_beached_boilerplate_reports_not_beached_without_dispatch():

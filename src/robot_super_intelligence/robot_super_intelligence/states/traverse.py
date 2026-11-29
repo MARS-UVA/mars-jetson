@@ -9,6 +9,10 @@ from ..outcomes import Outcome
 
 
 class Traverse(State):
+    failure_outcomes = frozenset({
+        Outcome.PLANNING_FAILED, Outcome.NAVIGATION_IMPOSSIBLE, Outcome.POSSIBLY_BEACHED,
+    })
+
     def __init__(self, goal_provider):
         if not callable(goal_provider):
             raise ValueError('A destination provider is required')
@@ -26,5 +30,11 @@ class Traverse(State):
             return
         dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.NAVIGATE,
                                   target_pose=target),
-                 lambda outcome: on_complete(self.success_outcome
-                     if outcome == 'SUCCESS' else Outcome.FAILED))
+                 lambda outcome: on_complete(self.navigation_outcome(outcome)))
+
+    def navigation_outcome(self, outcome):
+        if outcome == 'SUCCESS':
+            return self.success_outcome
+        if outcome in self.failure_outcomes:
+            return Outcome(outcome)
+        return Outcome.NAVIGATION_IMPOSSIBLE

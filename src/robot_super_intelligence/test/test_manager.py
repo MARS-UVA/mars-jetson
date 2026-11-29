@@ -66,10 +66,12 @@ class Routine(Node):
     async def execute(self, goal):
         return await self.result
 
-    def finish(self, success=True, canceled=False):
+    def finish(self, success=True, canceled=False, error_code=0):
         result = self.action_type.Result()
         if hasattr(result, 'success'):
             result.success = success
+        if hasattr(result, 'error_code'):
+            result.error_code = error_code
         if canceled:
             self.goal.canceled()
         elif success:
@@ -232,6 +234,27 @@ def test_typed_delegation_success_and_grant_release(system, operation, routine_i
     assert not s.manager.control.estopped
     assert s.manager.control.mode == RobotState.TELEOP
     assert not s.manager.control.outputs_locked
+
+
+@pytest.mark.parametrize('code, expected', [
+    (208, 'PLANNING_FAILED'), (106, 'PLANNING_FAILED'),
+    (105, 'POSSIBLY_BEACHED'), (202, 'NAVIGATION_IMPOSSIBLE'),
+    (0, 'NAVIGATION_IMPOSSIBLE'),
+])
+def test_navigation_failure_category_reaches_parent(system, code, expected):
+    s = system
+    clear(s)
+    goal = s.send(ManageRobot.Goal.NAVIGATE)
+    assert goal.accepted
+    routine = s.routines[ManageRobot.Goal.NAVIGATE]
+    s.until(lambda: routine.goal is not None)
+    routine.finish(success=False, error_code=code)
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert not response.result.success
+    assert response.result.outcome == expected
+    assert not s.manager.busy
+    assert s.manager.control.mode == RobotState.TELEOP
 
 
 @pytest.mark.parametrize('limit', [0, -1, float('nan'), float('inf')])

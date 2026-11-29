@@ -112,6 +112,19 @@ The manager completes action goals directly from callbacks. ROS request Futures
 are handled with `add_done_callback`; only the existing service-response boundary
 uses a small async adapter so acknowledgements retain their original meaning.
 
+Navigation failures retain these categories through dispatch and traversal states:
+`PLANNING_FAILED` for Nav2 codes 208 (no valid path) and 106 (no valid control),
+`POSSIBLY_BEACHED` for code 105 (failed to make progress), and
+`NAVIGATION_IMPOSSIBLE` for all other navigation errors, including missing or
+unknown codes. Successful navigation and manager stop reasons are unchanged.
+Traversal dispatch failures also report `NAVIGATION_IMPOSSIBLE`; a missing arena
+destination before dispatch still reports `FAILED`.
+
+These outcomes are available for machine transitions; the existing machine
+graphs have not been wired to them. A new outcome without a corresponding
+transition currently ends the machine with `FAILED` through the runner's
+transition-error handler. No reduced-cost retry or beaching recovery is enabled.
+
 For a new machine, subclass `Machine` under `machines/`, defining `state_types`,
 `initial_state`, `end_state`, `transitions`, and `success_outcomes`. Export the
 class and register its string name in `MACHINES` in `machines/__init__.py`.

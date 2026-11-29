@@ -6,7 +6,7 @@ from ..outcomes import Outcome
 
 class TraverseToStart(Traverse):
     success_outcome = Outcome.START_REACHED
-    outcomes = frozenset({success_outcome, Outcome.FAILED})
+    outcomes = frozenset({success_outcome, Outcome.FAILED}) | Traverse.failure_outcomes
 
     def __init__(self, start_goal):
         super().__init__(start_goal)
