@@ -212,13 +212,16 @@ def test_startup_stop_and_explicit_clear_does_not_enable_teleop(system):
 
 @pytest.mark.parametrize('operation', [ManageRobot.Goal.DIG, ManageRobot.Goal.DUMP,
                                        ManageRobot.Goal.NAVIGATE])
-def test_typed_delegation_success_and_grant_release(system, operation):
+@pytest.mark.parametrize('routine_index', [0, 1, 2])
+def test_typed_delegation_success_and_grant_release(system, operation, routine_index):
     s = system
     clear(s)
-    goal = s.send(operation)
+    goal = s.send(operation, routine_index=routine_index)
     assert goal.accepted
     routine = s.routines[operation]
     s.until(lambda: routine.goal is not None)
+    if operation in (ManageRobot.Goal.DIG, ManageRobot.Goal.DUMP):
+        assert routine.request.index == routine_index
     assert s.manager.control.mode == s.manager.operations[operation].mode
     routine.finish()
     response = result(s, goal)
@@ -538,10 +541,11 @@ def test_cancel_during_terminal_handoff_still_restores_teleop(system):
 
 
 @pytest.mark.parametrize('operation', [ManageRobot.Goal.DIG, ManageRobot.Goal.DUMP])
-def test_state_rejects_unsupported_routine_before_dispatch(system, operation):
+@pytest.mark.parametrize('routine_index', [-1, 3, 99])
+def test_state_rejects_unsupported_routine_before_dispatch(system, operation, routine_index):
     s = system
     clear(s)
-    assert not s.send(operation, routine_index=99).accepted
+    assert not s.send(operation, routine_index=routine_index).accepted
     assert s.routines[operation].goal is None
     assert not s.manager.busy
 
@@ -588,16 +592,17 @@ def test_unknown_operation_is_rejected(system):
 
 
 @pytest.mark.parametrize('marker_shift', [0.0, 0.5])
-def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift):
+@pytest.mark.parametrize('routine_index', [0, 1, 2])
+def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift, routine_index):
     s = system
     clear(s)
-    goal = s.send('dig_traverse_dump')
+    goal = s.send('dig_traverse_dump', routine_index=routine_index)
     assert goal.accepted
     dig, nav, dump = [s.routines[operation] for operation in (
         ManageRobot.Goal.DIG, ManageRobot.Goal.NAVIGATE, ManageRobot.Goal.DUMP)]
     s.until(lambda: dig.goal is not None)
     assert not nav.requested and not dump.requested
-    assert dig.request.index == 0
+    assert dig.request.index == routine_index
     # Read the latest published geometry after digging, not at parent acceptance.
     s.construction.pose.position.x = marker_shift
     s.marker_pub.publish(MarkerArray(markers=[s.construction]))
@@ -613,7 +618,7 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift)
     assert nav.request.pose.pose.orientation.w == pytest.approx(2**-0.5)
     nav.finish()
     s.until(lambda: dump.goal is not None)
-    assert dump.request.index == 0
+    assert dump.request.index == routine_index
     dump.finish()
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_SUCCEEDED

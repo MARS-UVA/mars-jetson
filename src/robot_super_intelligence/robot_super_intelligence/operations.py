@@ -37,7 +37,8 @@ class DigOperation:
         self.client = ActionClient(node, Dig, 'dig') if node else None
 
     def valid(self, request):
-        return request.routine_index == Dig.Goal.BRUNO_INDEX
+        return request.routine_index in (
+            Dig.Goal.BRUNO_INDEX, Dig.Goal.FRONTLOADER_INDEX, Dig.Goal.GROUND_DRUM_INDEX)
 
     def send_goal(self, request, feedback, on_response):
         future = self.client.send_goal_async(
@@ -53,7 +54,8 @@ class DumpOperation:
         self.client = ActionClient(node, Dump, 'dump') if node else None
 
     def valid(self, request):
-        return request.routine_index == Dump.Goal.BRUNO_INDEX
+        return request.routine_index in (
+            Dump.Goal.BRUNO_INDEX, Dump.Goal.FRONTLOADER_INDEX, Dump.Goal.GROUND_DRUM_INDEX)
 
     def send_goal(self, request, feedback, on_response):
         future = self.client.send_goal_async(

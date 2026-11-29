@@ -47,6 +47,10 @@ explicit transitions, initial/end states, and successful ending outcomes:
   geometry before traversal fails the run. A navigation goal already underway
   keeps its target. Finishes with `DUMP_SUCCESS`; failures and deadlines abort.
 
+Standalone dig/dump operations and machines containing them accept `routine_index`
+`0` (Bruno), `1` (frontloader), or `2` (ground drum). Machines pass the same index
+to both dig and dump; unsupported indices are rejected before execution.
+
 These reuse the classes under `states/` and run in the robot's FULL_AUTO control
 mode. No extra node or action server is needed for a new machine. RunStart and
 DigTraverseDump receive their construction destination from arena markers.
