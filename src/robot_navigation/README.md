@@ -89,8 +89,8 @@ path planner later can be configured independently in `planner.yaml`.
 ## Arena markers
 
 Arena markers are disabled by default so navigation can run outside the arena.
-Providing a nonempty `arena_name` enables four fixed region outlines and labels
-on `/arena/markers`.
+Providing a nonempty `arena_name` enables the selected arena's fixed region
+outlines, landmarks, and labels on `/arena/markers`.
 In RViz, set the fixed frame to `map` and add a MarkerArray display for that topic.
 Enable an arena on the navigation launch, or run only the visualization node:
 
@@ -100,8 +100,9 @@ ros2 run robot_navigation arena_markers_node --ros-args -p arena_name:=ARENA_NAS
 ```
 
 Add arena entries in `scripts/arena_configs.py` using zone vertices in meters,
-plus the berm center and dimensions. The initial berm placement is approximate
-and centered within the construction zone. Arena selection is read at startup.
+plus an optional berm center and dimensions, or named `landmarks` with `(x, y)`
+positions in meters. The initial NASA berm placement is approximate and centered
+within the construction zone. Arena selection is read at startup.
 
 To enable markers through the regular startup launch:
 
@@ -131,3 +132,21 @@ fixed frame `map`; the regular view keeps its existing fixed frame.
   Revisit when the piecewise-linear global planner replaces Smac Hybrid-A*
   (see the TODO in `controller_rpp.yaml`). If that planner emits no reverse
   segments, restore the defaults: rotate-to-heading on, reversing off.
+
+
+## Lacy Hall
+from starting corner to circle: 460 Y, 560 X
+from starting corner to second circle: 460 Y, 2007 X
+From starting corner to Mars Room: 460 Y, 1445 X
+from first circle to second circle: +500 + 500 + 447 X
+from first circle to Mars Room: +885 X
+
+These measurements are in centimeters. `ARENA_LACY_HALL` converts them to meters
+with the starting corner at map origin `(0, 0)` and the noted X/Y directions
+aligned with the map axes. It displays labeled points for the starting corner,
+both circles, and the Mars Room. Point markers indicate locations only; circle
+diameters and room boundaries were not measured.
+
+```bash
+ros2 run robot_navigation arena_markers_node --ros-args -p arena_name:=ARENA_LACY_HALL
+```

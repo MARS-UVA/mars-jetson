@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish fixed arena outlines and labels for RViz."""
+"""Publish fixed arena outlines, landmarks, and labels for RViz."""
 
 import rclpy
 from rclpy.node import Node
@@ -16,22 +16,27 @@ class ArenaMarkersNode(Node):
         if arena_name not in ARENA_CONFIGS:
             raise ValueError(f'Unknown arena_name {arena_name!r}; choose from {list(ARENA_CONFIGS)}')
         config = ARENA_CONFIGS[arena_name]
-        regions = dict(config['zones'])
-        cx, cy = config['berm']['center']
-        width, height = config['berm']['dimensions']
-        regions['Berm'] = [
-            (cx - width / 2, cy - height / 2),
-            (cx + width / 2, cy - height / 2),
-            (cx + width / 2, cy + height / 2),
-            (cx - width / 2, cy + height / 2),
-        ]
+        regions = dict(config.get('zones', {}))
+        if 'berm' in config:
+            cx, cy = config['berm']['center']
+            width, height = config['berm']['dimensions']
+            regions['Berm'] = [
+                (cx - width / 2, cy - height / 2),
+                (cx + width / 2, cy - height / 2),
+                (cx + width / 2, cy + height / 2),
+                (cx - width / 2, cy + height / 2),
+            ]
+        shapes = [(name, Marker.LINE_STRIP, vertices)
+                  for name, vertices in regions.items()]
+        shapes.extend((name, Marker.SPHERE, [position])
+                      for name, position in config.get('landmarks', {}).items())
         colors = [(0.2, 0.8, 0.2), (1.0, 0.55, 0.0), (0.2, 0.6, 1.0), (0.9, 0.2, 0.8)]
         self.markers = MarkerArray()
-        for index, (name, vertices) in enumerate(regions.items()):
+        for index, (name, shape, vertices) in enumerate(shapes):
             # Vertex averages keep labels inside these simple arena regions.
             label_x = sum(x for x, _ in vertices) / len(vertices)
             label_y = sum(y for _, y in vertices) / len(vertices)
-            for offset, kind in enumerate((Marker.LINE_STRIP, Marker.TEXT_VIEW_FACING)):
+            for offset, kind in enumerate((shape, Marker.TEXT_VIEW_FACING)):
                 marker = Marker()
                 marker.header.frame_id = 'map'
                 marker.ns = 'arena'
@@ -39,13 +44,16 @@ class ArenaMarkersNode(Node):
                 marker.type = kind
                 marker.action = Marker.ADD
                 marker.pose.orientation.w = 1.0
-                marker.color.r, marker.color.g, marker.color.b = colors[index]
+                marker.color.r, marker.color.g, marker.color.b = colors[index % len(colors)]
                 marker.color.a = 1.0
                 # Default zero lifetime keeps markers visible between publications.
                 if kind == Marker.LINE_STRIP:
                     marker.scale.x = 0.03
                     marker.points = [Point(x=float(x), y=float(y), z=0.05)
                                      for x, y in [*vertices, vertices[0]]]
+                elif kind == Marker.SPHERE:
+                    marker.scale.x = marker.scale.y = marker.scale.z = 0.12
+                    marker.pose.position = Point(x=label_x, y=label_y, z=0.06)
                 else:
                     marker.text = name
                     marker.scale.z = 0.2

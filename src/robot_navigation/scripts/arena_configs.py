@@ -14,4 +14,14 @@ ARENA_CONFIGS = {
         # For now, center the 2.2m x 0.9m berm within the construction zone.
         'berm': {'center': (5.38, 0.75), 'dimensions': (2.2, 0.9)},
     },
+    'ARENA_LACY_HALL': {
+        # README measurements are centimeters from the starting corner.
+        # Use that corner as the map origin and convert to meters (x, y).
+        'landmarks': {
+            'Starting corner': (0.0, 0.0),
+            'First circle': (5.60, 4.60),
+            'Second circle': (20.07, 4.60),
+            'Mars Room': (14.45, 4.60),
+        },
+    },
 }
