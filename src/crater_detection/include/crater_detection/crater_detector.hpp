@@ -10,6 +10,14 @@
 
 // everything is in meters
 
+struct Crater
+{
+    const float x { };
+    const float y { };
+    const float z { };
+    const float radius { };
+};
+
 class CraterDetector final : public rclcpp::Node
 {
 
@@ -23,16 +31,13 @@ public:
 private:
 
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr m_sub_cloud_ground;
-
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr m_sub_cloud_obstacles;
 
     rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr m_pub_diagnostics;
 
     // ground plane coefficients (z = ax + by + c)
     float m_ground_coeff_a;
-
     float m_ground_coeff_b;
-
     float m_ground_coeff_c;
 
     // inlier ratio = inliers->indices.size() / downsampled->size(), should be 0..1
@@ -41,16 +46,16 @@ private:
     // vector of individual clusters
     std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr> m_clusters;
 
+    // vector of craters
+    std::vector<Crater> m_craters;
+
     // diagnostic markers published to /crater_detection/diagnostics
     visualization_msgs::msg::Marker m_diagnostic_ground;
-
     std::vector<visualization_msgs::msg::Marker> m_diagnostic_clusters;
-    
     std::vector<visualization_msgs::msg::Marker> m_diagnostic_craters;
     
     // subscriber callbacks
     void cloud_ground_callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
-
     void cloud_obstacles_callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
 
     // publish to /crater_detection/diagnostics
@@ -61,15 +66,16 @@ private:
 
     // add/update visualization markers to diagnostic vectors
     void update_plane_diagnostic(pcl::ModelCoefficients::Ptr ransac_plane_coefficients);
-
     void add_cluster_point_diagnostic(float x, float y, float z);
-
-    // void add_crater_diagnostic(float x, float y, float radius);
+    void add_crater_diagnostic(const Crater& crater);
 
     // downsample (size in meters)
     pcl::PointCloud<pcl::PointXYZ>::Ptr downsample(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float size = 0.01f);
 
+    // find crater given a cluster of points
+    void find_crater(pcl::PointCloud<pcl::PointXYZ>::Ptr cluster);
+
     // get z coordinate of ground plane given an x,y coordinate
     float ground_z_at(float x, float y) const;
-    
+
 };
