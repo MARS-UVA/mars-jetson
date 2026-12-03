@@ -17,9 +17,12 @@ def launch_nav2(context):
         return []
     if LaunchConfiguration('robot_backend').perform(context) != 'gazebo':
         raise RuntimeError('enable_nav2 currently requires robot_backend:=gazebo')
-    for argument in ('enable_rtabmap', 'enable_rgbd', 'enable_lidar'):
+    for argument in ('enable_rtabmap', 'enable_lidar'):
         if not IfCondition(LaunchConfiguration(argument)).evaluate(context):
             raise RuntimeError(f'enable_nav2 requires {argument}:=true')
+    for side in ('blue', 'orange'):
+        if IfCondition(LaunchConfiguration(f'disable_{side}', default='false')).evaluate(context):
+            raise RuntimeError(f'enable_nav2 requires disable_{side}:=false')
     # Resolve Nav2 packages only inside the enabled navigation launch.
     return [IncludeLaunchDescription(
         PythonLaunchDescriptionSource(PathJoinSubstitution([
@@ -38,7 +41,6 @@ def launch_nav2(context):
 def generate_launch_description():
     backend = LaunchConfiguration("robot_backend")
     enable_rtabmap = LaunchConfiguration("enable_rtabmap")
-    enable_rgbd = LaunchConfiguration("enable_rgbd")
     enable_lidar = LaunchConfiguration("enable_lidar")
     color_cameras = LaunchConfiguration("color_cameras")
     control_station_ip = LaunchConfiguration("control_station_ip")
@@ -82,9 +84,6 @@ def generate_launch_description():
         'enable_rtabmap', default_value='false',
         description='Run RTAB-Map with the enabled RGB-D and LiDAR sensors in Gazebo',
     ), DeclareLaunchArgument(
-        'rtabmap_sync', default_value='false',
-        description='Synchronize blue and orange RGB-D cameras for RTAB-Map',
-    ), DeclareLaunchArgument(
         'rtabmap_database_path', default_value='/tmp/rgbd_visual_test.db',
         description='RTAB-Map database to save or resume',
     ), DeclareLaunchArgument(
@@ -95,8 +94,11 @@ def generate_launch_description():
         'rtabmap_optimizer_strategy', default_value='1',
         description='RTAB-Map graph optimizer: 1=g2o, 2=GTSAM (required for marker priors)',
     ), DeclareLaunchArgument(
-        'enable_rgbd', default_value=enable_rtabmap,
-        description='Add blue and orange RGB-D cameras when using the Gazebo backend',
+        'disable_blue', default_value='false',
+        description='Disable the blue/front simulated camera and RGB-D sensor',
+    ), DeclareLaunchArgument(
+        'disable_orange', default_value='false',
+        description='Disable the orange/rear simulated camera and RGB-D sensor',
     ), DeclareLaunchArgument(
         'enable_lidar', default_value=enable_rtabmap,
         description='Enable the simulated LiDAR when using the Gazebo backend',
@@ -145,7 +147,8 @@ def generate_launch_description():
         ]),
         " robot_backend:=", backend,
         " camera_update_rate:=30",
-        " enable_rgbd:=", enable_rgbd,
+        " disable_blue:=", LaunchConfiguration('disable_blue'),
+        " disable_orange:=", LaunchConfiguration('disable_orange'),
         " enable_lidar:=", enable_lidar,
         " serial_port:=", serial_port,
         " color_cameras:=", color_cameras,
@@ -181,10 +184,10 @@ def generate_launch_description():
                 if_value=LaunchConfiguration('enable_nav_view'),
                 else_value=NotSubstitution(LaunchConfiguration('no_gui')),
             ),
-            'enable_rgbd': enable_rgbd,
             'enable_lidar': enable_lidar,
+            'disable_blue': LaunchConfiguration('disable_blue'),
+            'disable_orange': LaunchConfiguration('disable_orange'),
             'enable_rtabmap': enable_rtabmap,
-            'rtabmap_sync': LaunchConfiguration('rtabmap_sync'),
             'rtabmap_database_path': LaunchConfiguration('rtabmap_database_path'),
             'rtabmap_marker_priors': LaunchConfiguration('rtabmap_marker_priors'),
             'rtabmap_optimizer_strategy': LaunchConfiguration('rtabmap_optimizer_strategy'),

@@ -40,14 +40,18 @@ CAD_SPAWN_YAW = 1.5708
 CAD_YAW_IN_BASE = math.pi / 2
 
 
+def enabled_cameras(context):
+    return [side for side in ('blue', 'orange')
+            if not IfCondition(LaunchConfiguration(f'disable_{side}', default='false')).evaluate(context)]
+
+
 def launch_rgbd_sync(context):
-    if not IfCondition(LaunchConfiguration('rtabmap_sync')).evaluate(context):
+    if not IfCondition(LaunchConfiguration('enable_rtabmap')).evaluate(context):
         return []
-    if not IfCondition(LaunchConfiguration('enable_rgbd')).evaluate(context):
-        raise RuntimeError('rtabmap_sync requires enable_rgbd:=true')
 
     nodes = []
-    for camera in ('blue', 'orange'):
+    cameras = enabled_cameras(context)
+    for camera in cameras:
         prefix = f'/rgbd_{camera}'
         nodes.append(Node(
             package='rtabmap_sync', executable='rgbd_sync',
@@ -64,6 +68,8 @@ def launch_rgbd_sync(context):
                 ('rgbd_image', f'{prefix}/rgbd_image'),
             ],
         ))
+    if len(cameras) < 2:
+        return nodes
     nodes.append(Node(
         package='rtabmap_sync', executable='rgbdx_sync',
         name='rgbd_cameras_sync', output='screen',
@@ -85,14 +91,10 @@ def launch_rgbd_sync(context):
 def launch_rtabmap(context):
     if not IfCondition(LaunchConfiguration('enable_rtabmap')).evaluate(context):
         return []
-    enable_rgbd = IfCondition(LaunchConfiguration('enable_rgbd')).evaluate(context)
     enable_lidar = IfCondition(LaunchConfiguration('enable_lidar')).evaluate(context)
-    if not (enable_rgbd or enable_lidar):
-        raise RuntimeError('enable_rtabmap requires enable_rgbd:=true or enable_lidar:=true')
-
-    sync_rgbd = IfCondition(LaunchConfiguration('rtabmap_sync')).evaluate(context)
-    if sync_rgbd and not enable_rgbd:
-        raise RuntimeError('rtabmap_sync requires enable_rgbd:=true')
+    cameras = enabled_cameras(context)
+    if not cameras and not enable_lidar:
+        raise RuntimeError('RTAB-Map requires a camera or enable_lidar:=true')
 
     marker_priors = LaunchConfiguration('rtabmap_marker_priors').perform(context).strip()
     if marker_priors == 'auto':
@@ -161,7 +163,7 @@ def launch_rtabmap(context):
         )
     elif marker_priors:
         rtabmap_args = '-d --Rtabmap/CreateIntermediateNodes false'
-    if sync_rgbd:
+    if len(cameras) == 2:
         rtabmap_args += ' --Vis/EstimationType 0'
 
     # Resolve the optional package only when RTAB-Map is requested.
@@ -174,9 +176,10 @@ def launch_rtabmap(context):
             'frame_id': 'base_link',
             'visual_odometry': 'false' if enable_lidar else 'true',
             'icp_odometry': 'true' if enable_lidar else 'false',
-            'depth': 'true' if enable_rgbd and not sync_rgbd else 'false',
-            'subscribe_rgb': 'true' if enable_rgbd and not sync_rgbd else 'false',
-            'subscribe_rgbd': 'true' if sync_rgbd else 'false',
+            'depth': 'false',
+            'subscribe_rgb': 'false',
+            'subscribe_rgbd': 'true' if cameras else 'false',
+            **({'rgbd_topic': f'/rgbd_{cameras[0]}/rgbd_image'} if len(cameras) == 1 else {}),
             'rgbd_sync': 'false',
             'subscribe_scan_cloud': 'true' if enable_lidar else 'false',
             'scan_cloud_topic': '/unilidar/cloud_filtered',
@@ -188,24 +191,20 @@ def launch_rtabmap(context):
             'tag_topic': '/detections', 
             'tag_linear_variance': '0.0025',
             'tag_angular_variance': '0.01',
-            'rgb_topic': '/rgbd_blue/color/image_raw',
-            'depth_topic': '/rgbd_blue/depth/image_raw',
-            'camera_info_topic': '/rgbd_blue/camera_info',
             'approx_sync': 'true',
             'qos': '2',
             'rtabmap_viz': NotSubstitution(LaunchConfiguration('no_gui', default='false')),
             'rviz': 'false',
         }.items(),
     )
-    if sync_rgbd:
-        # The upstream launch does not expose RGBDImages input arguments.
-        # Apply these to mapping, visualization and optional RGB-D odometry.
-        return [GroupAction(actions=[
-            SetParameter(name='rgbd_cameras', value=0),
-            SetRemap(src='rgbd_images', dst='/rgbd_images'),
-            rtabmap,
-        ])]
-    return [rtabmap]
+    # Zero selects the aggregated RGBDImages message; one selects RGBDImage.
+    # Apply the same input to mapping, visualization and RGB-D odometry.
+    input_actions = [
+        SetParameter(name='rgbd_cameras', value=0 if len(cameras) == 2 else 1),
+    ]
+    if len(cameras) == 2:
+        input_actions.append(SetRemap(src='rgbd_images', dst='/rgbd_images'))
+    return [GroupAction(actions=[*input_actions, rtabmap])]
 
 
 def generate_launch_description():
@@ -238,7 +237,6 @@ def generate_launch_description():
         executable='parameter_bridge',
         arguments=[
             '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
-            '/front_camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo'
         ],
         output='screen',
     )
@@ -259,30 +257,34 @@ def generate_launch_description():
         output='screen'
     )
 
-    camera_bridge = Node(
-        package='ros_gz_image',
-        executable='image_bridge',
-        arguments=['/front_camera/image_raw', '/rear_camera/image_raw'],
-        parameters=[{
-            'qos': 'sensor_data', 'use_sim_time': use_sim_time,
-            # H.264 for the dashboard, same settings as cameras.launch.py. The
-            # bridge publishes absolute topics, so the parameter prefix is the
-            # full topic path. Check with ros2 node list, then
-            # ros2 param list /<bridge node> | grep ffmpeg
-            **{
-                f'{cam}.image_raw.ffmpeg.{key}': value
-                for cam in ('front_camera', 'rear_camera')
-                for key, value in {
-                    'encoder': 'libx264',
-                    'encoder_av_options': 'preset:superfast,tune:zerolatency,profile:baseline',
-                    'gop_size': 30,
-                    'bit_rate': 300000,
-                    'qmax': 40,
-                }.items()
-            },
-        }],
-        output='screen',
-    )
+    camera_bridges = []
+    for side, camera in (('blue', 'front_camera'), ('orange', 'rear_camera')):
+        camera_bridges.extend([
+            Node(
+                package='ros_gz_image', executable='image_bridge',
+                name=f'{camera}_image_bridge',
+                arguments=[f'/{camera}/image_raw'],
+                condition=UnlessCondition(LaunchConfiguration(f'disable_{side}')),
+                parameters=[{
+                    'qos': 'sensor_data', 'use_sim_time': use_sim_time,
+                    # Keep dashboard H.264 settings aligned with cameras.launch.py.
+                    **{f'{camera}.image_raw.ffmpeg.{key}': value for key, value in {
+                        'encoder': 'libx264',
+                        'encoder_av_options': 'preset:superfast,tune:zerolatency,profile:baseline',
+                        'gop_size': 30, 'bit_rate': 300000, 'qmax': 40,
+                    }.items()},
+                }],
+                output='screen',
+            ),
+            Node(
+                package='ros_gz_bridge', executable='parameter_bridge',
+                name=f'{camera}_info_bridge',
+                arguments=[f'/{camera}/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo'],
+                condition=UnlessCondition(LaunchConfiguration(f'disable_{side}')),
+                parameters=[{'use_sim_time': use_sim_time}],
+                output='screen',
+            ),
+        ])
 
     mock_actuator_feedback = Node(
         package='startup',
@@ -338,16 +340,16 @@ def generate_launch_description():
             description='RTAB-Map graph optimizer: 1=g2o, 2=GTSAM (required for marker priors)',
         ),
         DeclareLaunchArgument(
-            'enable_rgbd', default_value=LaunchConfiguration('enable_rtabmap'),
-            description='Bridge the optional blue and orange RGB-D cameras (also enable it in robot_description)',
+            'disable_blue', default_value='false',
+            description='Disable the blue/front simulated cameras (also set in robot_description)',
+        ),
+        DeclareLaunchArgument(
+            'disable_orange', default_value='false',
+            description='Disable the orange/rear simulated cameras (also set in robot_description)',
         ),
         DeclareLaunchArgument(
             'enable_lidar', default_value=LaunchConfiguration('enable_rtabmap'),
             description='Bridge the optional simulated LiDAR (also enable it in robot_description)',
-        ),
-        DeclareLaunchArgument(
-            'rtabmap_sync', default_value='false',
-            description='Synchronize blue and orange RGB-D cameras into /rgbd_images',
         ),
         DeclareLaunchArgument(
             'choose_sim_map', default_value='arena_nasa.world',
@@ -363,8 +365,9 @@ def generate_launch_description():
                 'use_sim_time': use_sim_time,
                 'rviz_config': LaunchConfiguration('rviz_config'),
                 'enable_rviz': LaunchConfiguration('enable_rviz'),
+                'disable_blue': LaunchConfiguration('disable_blue'),
+                'disable_orange': LaunchConfiguration('disable_orange'),
             }.items(),
-            condition=IfCondition(LaunchConfiguration('enable_rgbd')),
         ),
         mock_actuator_feedback,
         SetEnvironmentVariable(
@@ -373,7 +376,7 @@ def generate_launch_description():
         ),
         bridge,
         lidar_bridge,
-        camera_bridge,
+        *camera_bridges,
         # Launch gazebo environment
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(

@@ -1,4 +1,4 @@
-# Optional blue and orange RGB-D simulation
+# Blue and orange RGB-D simulation
 
 For navigation goals on the RTAB-Map map, see [Optional Nav2 navigation](NAVIGATION.md).
 
@@ -7,27 +7,27 @@ In the dev container, build and launch from the workspace root:
 ```bash
 colcon build --packages-select startup --symlink-install
 source install/setup.bash
-ros2 launch startup launch.py robot_backend:=gazebo enable_rgbd:=true
+ros2 launch startup launch.py robot_backend:=gazebo
 ```
 
-This adds two Gazebo `rgbd_camera` sensors, facing opposite sides of the robot
+By default, simulations start two Gazebo `rgbd_camera` sensors facing opposite sides of the robot
 (-Y/blue and +Y/orange in `frame_assembly`), each tilted 15 degrees downward.
 The blue camera sits above the legacy `front_camera` position. The
 original front/rear cameras are independent: front is blue and rear is orange.
-The option defaults to `false`.
-Restart the robot launch to change it; the sensor is part of the spawned URDF.
+Both sides are active by default. To disable one side for testing, pass
+`disable_blue:=true` (front) or `disable_orange:=true` (rear). Each flag disables
+that side's camera, RGB-D sensor, and ROS bridges. Both flags default to `false`.
+Navigation requires both sides; the launch rejects a disabled side with Nav2.
 
-`launch.py` passes `enable_rgbd` to both Xacro and `gazebo.launch.py`. The latter
-conditionally includes `rgbd_sim.launch.py`, which starts the dedicated
+`gazebo.launch.py` includes `rgbd_sim.launch.py`, which starts the dedicated
 ROS bridges and RViz with `config/RGBDRViz.rviz` and simulation time enabled.
 With `enable_nav2:=true`, RViz instead loads `robot_navigation/rviz/navigation.rviz`.
 Pass `no_gui:=true` to suppress all simulation windows. With navigation enabled,
 `enable_nav_view:=true` overrides that setting for the navigation RViz window;
 `enable_nav_view:=false` hides only that view when other windows are enabled.
 It does not start another simulator or spawn a separate camera.
-If including `gazebo.launch.py` from another launch file, pass
-`enable_rgbd:=true` there **and** when generating that launch's robot description.
-The existing Gazebo launch expects a robot description publisher upstream.
+The existing Gazebo launch expects a robot description publisher upstream,
+with both RGB-D sensors included.
 
 | ROS topic | Type |
 | --- | --- |
@@ -37,9 +37,8 @@ The existing Gazebo launch expects a robot description publisher upstream.
 | `/rgbd_blue/points` | `sensor_msgs/msg/PointCloud2` |
 
 The orange camera publishes the same four topics under `/rgbd_orange`, using
-`rgbd_orange_link` and `rgbd_orange_optical_frame`. Both cameras are controlled by
-`enable_rgbd`. RTAB-Map consumes the blue RGB-D stream by default. Enable `RTABMap_sync`
-to feed both cameras to RTAB-Map.
+`rgbd_orange_link` and `rgbd_orange_optical_frame`. RTAB-Map always consumes
+both RGB-D streams by default, or the remaining stream when one side is disabled.
 
 The image and calibration topics use sensor-data QoS and `rgbd_blue_optical_frame`. Gazebo's RGB and depth
 share the same viewpoint and calibration; `/rgbd_blue/camera_info` describes both.
@@ -58,9 +57,9 @@ in this sensor model. RTAB-Map can be launched separately as described below.
 Configuration locations:
 
 - `urdf/robot/urdf/rgbd.gazebo.xacro`: mounting pose, frames and sensor settings.
-- `config/rgbd_bridge.yaml`: Gazebo-to-ROS topic mappings.
+- `config/rgbd_blue_bridge.yaml` and `config/rgbd_orange_bridge.yaml`: Gazebo-to-ROS topic mappings.
 - `launch/rgbd_sim.launch.py`: image/calibration and point-cloud bridges, plus RViz.
-- `config/RGBDRViz.rviz`: RViz layout loaded when RGB-D is enabled.
+- `config/RGBDRViz.rviz`: RViz layout loaded in simulation.
 
 With the simulation running, check in another sourced container terminal:
 
@@ -93,20 +92,18 @@ Install `ros-jazzy-rtabmap-ros` in the dev container, rebuild `startup`, then ru
 ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true
 ```
 
-`enable_rtabmap` defaults to false. Enabling it defaults both `enable_rgbd`
-and `enable_lidar` to true. RTAB-Map uses LiDAR ICP odometry and subscribes to
-both `/unilidar/cloud` and the RGB-D images. Registration and the occupancy
+`enable_rtabmap` defaults to false. Enabling it defaults `enable_lidar` to true.
+RTAB-Map uses LiDAR ICP odometry and subscribes to the filtered LiDAR cloud
+and both RGB-D streams. Registration and the occupancy
 grid use LiDAR with the supplied planar ICP settings (5 cm voxels and
 point-to-plane matching). Subscriptions use Best Effort QoS and simulation time.
 RTAB-Map's own visualization window is enabled.
 
-For RGB-D visual odometry alone, add `enable_lidar:=false`. For LiDAR alone,
-add `enable_rgbd:=false`. Enabling RTAB-Map with both sensors disabled is an
-error. Both sensor arguments also work independently of RTAB-Map; LiDAR defaults
-to off when RTAB-Map is off. `enable_lidar` controls the simulated sensor and its
-cloud/IMU bridges. The physical LiDAR launch for the serial backend is unchanged.
-When launching `gazebo.launch.py` separately, pass the same sensor flags when
-creating the robot description with Xacro.
+For RGB-D visual odometry, add `enable_lidar:=false`; both cameras remain active unless explicitly disabled.
+LiDAR defaults to off when RTAB-Map is off. `enable_lidar` controls the simulated
+sensor and its cloud/IMU bridges independently of RTAB-Map. The physical LiDAR
+launch for the serial backend is unchanged. When launching `gazebo.launch.py`
+separately, pass the same LiDAR flag when creating the robot description with Xacro.
 
 Stop any manually launched RTAB-Map instance before using this option.
 The existing controller configuration disables wheel odometry TF publication
@@ -163,11 +160,11 @@ The controller angular velocity limits are ±1.6 rad/s (previously ±0.8 rad/s).
 ## Synchronize both RGB-D cameras for RTAB-Map
 
 ```bash
-ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true rtabmap_sync:=true
+ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true
 ```
 
-`rtabmap_sync` defaults to false and requires `enable_rgbd:=true`. It starts
-one `rtabmap_sync/rgbd_sync` node per camera, producing
+Enabling RTAB-Map automatically starts one `rtabmap_sync/rgbd_sync` node per
+active camera, producing
 `/rgbd_blue/rgbd_image` and `/rgbd_orange/rgbd_image`. A
 `rtabmap_sync/rgbdx_sync` node synchronizes both into `/rgbd_images`
 (`rtabmap_msgs/msg/RGBDImages`). This bundles both cameras with their own
@@ -179,8 +176,11 @@ RTAB-Map, its visualization, and RGB-D odometry (when LiDAR is disabled) use
 `subscribe_rgbd=true`, `rgbd_cameras=0` and the combined topic. Multi-camera
 visual estimation uses `Vis/EstimationType=0`. LiDAR ICP settings remain active
 when LiDAR is enabled. Use a fresh `rtabmap_database_path` when changing inputs.
-The sync pipeline can also run with RTAB-Map disabled by setting
-`enable_rgbd:=true RTABMap_sync:=true`.
+With one side disabled, RTAB-Map uses that camera's `/rgbd_<side>/rgbd_image`
+with `rgbd_cameras=1`; it does not wait for the disabled camera. With both sides
+disabled, mapping requires LiDAR and uses ICP without camera inputs.
+The synchronization nodes stop when RTAB-Map is disabled; active camera sensors
+and their ROS bridges keep running.
 
 ## Front/rear camera color
 
@@ -191,7 +191,7 @@ matching the monochrome OV9281 cameras on the robot. For color (`rgb8`), launch 
 ros2 launch startup launch.py robot_backend:=gazebo color_cameras:=true
 ```
 
-Like `enable_rgbd`, this is baked into the spawned URDF, so restart the launch to
+This is baked into the spawned URDF, so restart the launch to
 change it. It does not affect the RGB-D cameras, which are always color.
 
 The same flag applies to the real cameras (`robot_backend:=serial`): by default

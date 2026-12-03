@@ -1,7 +1,8 @@
 <?xml version="1.0" ?>
 <robot xmlns:xacro="http://wiki.ros.org/xacro" name="robot">
-  <xacro:arg name="enable_rgbd" default="false"/>
   <xacro:arg name="enable_lidar" default="false"/>
+  <xacro:arg name="disable_blue" default="false"/>
+  <xacro:arg name="disable_orange" default="false"/>
   <!-- Front/rear Gazebo cameras render grayscale by default to match the
        monochrome OV9281 cameras on the robot; set true for color. -->
   <xacro:arg name="color_cameras" default="false"/>
@@ -55,16 +56,22 @@
     </gazebo>
   </xacro:macro>
 
-  <xacro:gazebo_camera name="front"/>
-  <xacro:gazebo_camera name="rear"/>
+  <xacro:unless value="$(arg disable_blue)">
+    <xacro:gazebo_camera name="front"/>
+  </xacro:unless>
+  <xacro:unless value="$(arg disable_orange)">
+    <xacro:gazebo_camera name="rear"/>
+  </xacro:unless>
 
-  <xacro:if value="$(arg enable_rgbd)">
-    <xacro:if value="${'$(arg robot_backend)' == 'gazebo'}">
+  <xacro:if value="${'$(arg robot_backend)' == 'gazebo'}">
+    <xacro:unless value="$(arg disable_blue)">
       <xacro:rgbd_camera parent="frame_assembly" name="rgbd_blue"
-                        xyz="0.1159 -0.2921 0.1308" yaw="${-pi / 2}"/>
+                      xyz="0.1159 -0.2921 0.1308" yaw="${-pi / 2}"/>
+    </xacro:unless>
+    <xacro:unless value="$(arg disable_orange)">
       <xacro:rgbd_camera parent="frame_assembly" name="rgbd_orange"
-                        xyz="0.1159 0.2921 0.1308" yaw="${pi / 2}"/>
-    </xacro:if>
+                      xyz="0.1159 0.2921 0.1308" yaw="${pi / 2}"/>
+    </xacro:unless>
   </xacro:if>
 
   <xacro:if value="$(arg enable_lidar)">

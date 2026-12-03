@@ -32,11 +32,11 @@ def test_nav2_is_disabled_by_default_and_skips_enabled_requirements():
     assert launch['launch_nav2'](ctx) == []
 
 
-@pytest.mark.parametrize('missing', ['enable_rtabmap', 'enable_rgbd', 'enable_lidar'])
+@pytest.mark.parametrize('missing', ['enable_rtabmap', 'enable_lidar'])
 def test_enabled_navigation_requires_mapping_and_sensors(missing):
     launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
     settings = dict(enable_nav2='true', robot_backend='gazebo',
-                    enable_rtabmap='true', enable_rgbd='true', enable_lidar='true')
+                    enable_rtabmap='true', enable_lidar='true')
     settings[missing] = 'false'
     with pytest.raises(RuntimeError, match=missing):
         launch['launch_nav2'](context(**settings))
@@ -48,13 +48,22 @@ def test_integrated_navigation_requires_gazebo():
         launch['launch_nav2'](context(enable_nav2='true', robot_backend='serial'))
 
 
+@pytest.mark.parametrize('side', ['blue', 'orange'])
+def test_navigation_requires_both_obstacle_cameras(side):
+    launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
+    settings = dict(enable_nav2='true', robot_backend='gazebo',
+                    enable_rtabmap='true', enable_lidar='true')
+    settings[f'disable_{side}'] = 'true'
+    with pytest.raises(RuntimeError, match=f'disable_{side}'):
+        launch['launch_nav2'](context(**settings))
+
+
 def test_deploy_arguments_supply_sensor_defaults_and_simulation_clock():
     launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
     ctx = context(robot_backend='gazebo', enable_rtabmap='true', enable_nav2='true')
     for action in launch['generate_launch_description']().entities:
         if isinstance(action, DeclareLaunchArgument):
             action.execute(ctx)
-    assert ctx.launch_configurations['enable_rgbd'] == 'true'
     assert ctx.launch_configurations['enable_lidar'] == 'true'
     navigation = launch['launch_nav2'](ctx)
     arguments = dict(navigation[0].launch_arguments)
@@ -79,7 +88,7 @@ def test_controller_default_matches_navigation_launch():
     assert ctx.launch_configurations['controller'] == navigation_default()
     # The fallback used when launch_nav2 runs without the declaration.
     ctx = context(enable_nav2='true', robot_backend='gazebo', enable_rtabmap='true',
-                  enable_rgbd='true', enable_lidar='true')
+                  enable_lidar='true')
     arguments = dict(launch['launch_nav2'](ctx)[0].launch_arguments)
     assert perform_substitutions(ctx, [arguments['controller']]) == navigation_default()
 
@@ -87,7 +96,7 @@ def test_controller_default_matches_navigation_launch():
 def test_controller_choice_reaches_navigation_launch():
     launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
     ctx = context(enable_nav2='true', robot_backend='gazebo', enable_rtabmap='true',
-                  enable_rgbd='true', enable_lidar='true', controller='rpp')
+                  enable_lidar='true', controller='rpp')
     arguments = dict(launch['launch_nav2'](ctx)[0].launch_arguments)
     assert perform_substitutions(ctx, [arguments['controller']]) == 'rpp'
 
@@ -97,7 +106,7 @@ def test_controller_choice_reaches_navigation_launch():
 def test_enabled_navigation_includes_new_package_and_matching_arguments(sim_time, local_lidar):
     launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
     ctx = context(enable_nav2='true', robot_backend='gazebo',
-                  enable_rtabmap='true', enable_rgbd='true', enable_lidar='true',
+                  enable_rtabmap='true', enable_lidar='true',
                   use_sim_time=sim_time, enable_local_lidar=local_lidar)
     actions = launch['launch_nav2'](ctx)
     assert len(actions) == 1
@@ -146,7 +155,7 @@ def test_arena_selection_is_forwarded_only_with_navigation(arena_name):
     assert launch['launch_nav2'](ctx) == []
     ctx.launch_configurations.update(
         enable_nav2='true', robot_backend='gazebo', enable_rtabmap='true',
-        enable_rgbd='true', enable_lidar='true')
+        enable_lidar='true')
     actions = launch['launch_nav2'](ctx)
     assert len(actions) == 1
     arguments = dict(actions[0].launch_arguments)

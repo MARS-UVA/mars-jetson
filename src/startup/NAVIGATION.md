@@ -17,9 +17,10 @@ submodule that defines `RobotState.NAVIGATION`.
 ```
 
 The deploy script builds the workspace and sources its overlay. The launch requires
-`enable_rtabmap`, `enable_rgbd`, and `enable_lidar` to be true when navigation is
-enabled. Enabling RTAB-Map supplies the latter two defaults. Hardware/serial Nav2
-startup is not integrated yet.
+`enable_rtabmap` and `enable_lidar` to be true when navigation is enabled.
+Enabling RTAB-Map supplies the LiDAR default; both RGB-D cameras are active
+by default in simulation. Navigation requires `disable_blue:=false` and
+`disable_orange:=false`. Hardware/serial Nav2 startup is not integrated yet.
 
 The main startup launch includes `robot_navigation/launch/navigation.launch.py` when
 `enable_nav2:=true`. `deploy.sh` forwards all ROS launch arguments. The optional
@@ -194,8 +195,8 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
   obstacle repulsion so clearance is primarily chosen by the global route. Actual obstacle cells and footprint collision checks remain.
 
 The map database defaults to `/tmp/rgbd_visual_test.db` and resumes across runs.
-Choose a separate `rtabmap_database_path` for a fresh test map. `RTABMap_sync:=true`
-feeds synchronized camera streams to RTAB-Map; it does not alter Nav2's independent
+Choose a separate `rtabmap_database_path` for a fresh test map. Both camera streams
+are synchronized automatically for RTAB-Map; this does not alter Nav2's independent
 point-cloud observations.
 
 ## Simulation checks to run
