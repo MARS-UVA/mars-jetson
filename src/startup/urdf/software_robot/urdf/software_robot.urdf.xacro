@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="software_robot">
+  <xacro:arg name="robot_backend" default="mock"/>
+  <xacro:arg name="serial_port" default="/dev/ttyUSB0"/>
+  <xacro:arg name="camera_update_rate" default="30"/>
+  <xacro:arg name="enable_lidar" default="false"/>
+  <xacro:arg name="disable_blue" default="false"/>
+  <xacro:arg name="disable_orange" default="false"/>
+  <xacro:arg name="color_cameras" default="false"/>
+
+  <xacro:include filename="$(find startup)/urdf/software_robot/urdf/software_robot_assembly.urdf"/>
+  <xacro:include filename="$(find startup)/urdf/common/ros2_control.urdf.xacro"/>
+  <xacro:include filename="$(find startup)/urdf/common/sensors.gazebo.xacro"/>
+  <xacro:include filename="$(find startup)/urdf/common/rgbd.gazebo.xacro"/>
+  <xacro:robot_ros2_control robot_backend="$(arg robot_backend)" serial_port="$(arg serial_port)"/>
+
+  <!-- CAD +Y is blue/front. Mounts and sensor frames are rigid chassis children. -->
+  <xacro:mono_camera_mount name="front" xyz="0.0762 0.2794 0.1524" yaw="${pi / 2}"/>
+  <xacro:mono_camera_mount name="rear" xyz="-0.0762 -0.2794 0.1524" yaw="${-pi / 2}"/>
+  <link name="unilidar_link">
+    <inertial>
+      <mass value="0.5"/>
+      <inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+  <joint name="unilidar_joint" type="fixed">
+    <parent link="frame_assembly"/><child link="unilidar_link"/>
+    <origin xyz="0 -0.0381 0.48" rpy="0 0 ${pi / 2}"/>
+  </joint>
+
+  <xacro:if value="${'$(arg robot_backend)' == 'gazebo'}">
+    <xacro:unless value="$(arg disable_blue)">
+      <xacro:gazebo_camera name="front"/>
+      <xacro:rgbd_camera parent="frame_assembly" name="rgbd_blue"
+                        xyz="0.0762 0.2794 0.2024" yaw="${pi / 2}"/>
+    </xacro:unless>
+    <xacro:unless value="$(arg disable_orange)">
+      <xacro:gazebo_camera name="rear"/>
+      <xacro:rgbd_camera parent="frame_assembly" name="rgbd_orange"
+                        xyz="-0.0762 -0.2794 0.2024" yaw="${-pi / 2}"/>
+    </xacro:unless>
+    <xacro:unilidar_sensor/>
+    <gazebo>
+      <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(find startup)/config/controllers.yaml</parameters>
+      </plugin>
+      <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    </gazebo>
+    <!-- Primitive tire contacts; visual CAD meshes never participate in physics. -->
+    <xacro:macro name="tire_contact" params="name">
+      <gazebo reference="${name}">
+        <mu1>0.8</mu1><mu2>0.8</mu2>
+      </gazebo>
+    </xacro:macro>
+    <xacro:tire_contact name="front_left_wheel"/>
+    <xacro:tire_contact name="rear_left_wheel"/>
+    <xacro:tire_contact name="front_right_wheel"/>
+    <xacro:tire_contact name="rear_right_wheel"/>
+  </xacro:if>
+</robot>

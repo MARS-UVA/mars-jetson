@@ -1,0 +1,122 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://wiki.ros.org/xacro">
+  <!-- Camera link axes: X forward, Y left, Z up; optical axes: Z forward, X right, Y down. -->
+  <xacro:macro name="mono_camera_mount" params="name xyz yaw">
+    <link name="${name}_camera_link">
+      <inertial>
+        <mass value="0.05"/>
+        <inertia ixx="0.00002" iyy="0.00002" izz="0.00002" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <visual><geometry><box size="0.025 0.025 0.025"/></geometry></visual>
+    </link>
+    <joint name="${name}_camera_joint" type="fixed">
+      <parent link="frame_assembly"/><child link="${name}_camera_link"/>
+      <origin xyz="${xyz}" rpy="0 ${pi / 12} ${yaw}"/>
+    </joint>
+    <link name="${name}_camera_color_frame"/>
+    <joint name="${name}_camera_color_frame_joint" type="fixed">
+      <parent link="${name}_camera_link"/><child link="${name}_camera_color_frame"/>
+    </joint>
+    <link name="${name}_camera_color_optical_frame"/>
+    <joint name="${name}_camera_color_optical_frame_joint" type="fixed">
+      <parent link="${name}_camera_color_frame"/><child link="${name}_camera_color_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:macro name="gazebo_camera" params="name">
+    <gazebo reference="${name}_camera_link">
+      <sensor name="${name}_camera" type="camera">
+        <pose>0 0 0 0 0 0</pose>
+        <always_on>true</always_on>
+        <update_rate>$(arg camera_update_rate)</update_rate>
+        <topic>/${name}_camera/image_raw</topic>
+        <gz_frame_id>${name}_camera_color_optical_frame</gz_frame_id>
+        <camera>
+          <!-- Preserve the previous 58 degree vertical FOV at a 4:3 aspect ratio. -->
+          <horizontal_fov>${2 * atan(tan(58 * pi / 360) * 4 / 3)}</horizontal_fov>
+          <image>
+            <width>640</width>
+            <height>480</height>
+            <!-- L8 (grayscale) is published by ros_gz_bridge as mono8 and
+                 R8G8B8 as rgb8; the H.264 encoder and the WebRTC streamer
+                 accept either. -->
+            <xacro:if value="$(arg color_cameras)"><format>R8G8B8</format></xacro:if>
+            <xacro:unless value="$(arg color_cameras)"><format>L8</format></xacro:unless>
+          </image>
+          <clip>
+            <near>0.05</near>
+            <far>100</far>
+          </clip>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="unilidar_sensor" params="">
+    <xacro:if value="$(arg enable_lidar)">
+      <gazebo reference="unilidar_link">
+
+        <!-- Preserve the existing simulated LiDAR profile. -->
+        <sensor name="unilidar_cloud" type="gpu_lidar">
+          <pose>0 0 0 0 0 0</pose>
+          <update_rate>10</update_rate>
+          <ray>
+            <scan>
+              <horizontal>
+                <samples>360</samples>
+                <resolution>1</resolution>
+                <min_angle>-3.14159</min_angle>
+                <max_angle>3.14159</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>32</samples> <!-- Unitree L2 features a dense vertical profile -->
+                <resolution>1</resolution>
+                <min_angle>-0.261799</min_angle> <!-- -15 deg -->
+                <max_angle>0.261799</max_angle>  <!-- +15 deg -->
+              </vertical>
+            </scan>
+            <range>
+              <!-- Ignore close chassis returns; RGB-D covers nearby obstacles. -->
+              <min>0.05</min>
+              <max>30.0</max>
+              <resolution>0.01</resolution>
+            </range>
+          </ray>
+          <always_on>true</always_on>
+          <visualize>false</visualize>
+          <topic>unilidar/cloud</topic>
+          <gz_frame_id>unilidar_link</gz_frame_id>
+        </sensor>
+
+        <!-- Preserve the existing IMU approximation and housing offset. -->
+        <sensor name="unilidar_imu" type="imu">
+          <always_on>true</always_on>
+          <update_rate>200</update_rate> <!-- Fast update rate for LIO pipelines -->
+          <visualize>false</visualize>
+          <topic>unilidar/imu</topic>
+          <!-- Offset inherited from the previous simulation model. -->
+          <pose>-0.007698 -0.014655 0.00667 0 0 0</pose>
+          <gz_frame_id>unilidar_link</gz_frame_id>
+          <imu>
+            <angular_velocity>
+              <x><noise type="gaussian"><mean>0.0</mean><stddev>2e-4</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.0</mean><stddev>2e-4</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.0</mean><stddev>2e-4</stddev></noise></z>
+            </angular_velocity>
+            <linear_acceleration>
+              <x><noise type="gaussian"><mean>0.0</mean><stddev>1.7e-2</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.0</mean><stddev>1.7e-2</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.0</mean><stddev>1.7e-2</stddev></noise></z>
+            </linear_acceleration>
+          </imu>
+        </sensor>
+      </gazebo>
+
+      <gazebo reference="unilidar_joint">
+        <disableFixedJointLumping>true</disableFixedJointLumping>
+      </gazebo>
+
+    </xacro:if>
+
+  </xacro:macro>
+</robot>

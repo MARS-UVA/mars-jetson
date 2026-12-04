@@ -74,7 +74,7 @@ Visualization Manager:
           Alpha: 1
           Show Axes: false
           Show Trail: false
-        drum:
+        front_drums:
           Alpha: 1
           Show Axes: false
           Show Trail: false
@@ -107,11 +107,6 @@ Visualization Manager:
           Show Axes: false
           Show Trail: false
           Value: true
-        front_right_drum:
-          Alpha: 1
-          Show Axes: false
-          Show Trail: false
-          Value: true
         front_right_wheel:
           Alpha: 1
           Show Axes: false
@@ -135,17 +130,12 @@ Visualization Manager:
           Show Axes: false
           Show Trail: false
           Value: true
-        rear_left_drum:
+        rear_drums:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
         rear_left_wheel:
-          Alpha: 1
-          Show Axes: false
-          Show Trail: false
-          Value: true
-        rear_right_drum:
           Alpha: 1
           Show Axes: false
           Show Trail: false

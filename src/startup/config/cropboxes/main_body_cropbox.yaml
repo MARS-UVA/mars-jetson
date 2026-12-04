@@ -5,7 +5,7 @@
     min_y: -0.40
     max_y: 0.40
     min_z: -0.12
-    max_z: 0.22
+    max_z: 0.55
     negative: true
     keep_organized: false
     input_frame: "frame_assembly"

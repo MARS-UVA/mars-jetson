@@ -141,9 +141,9 @@ def generate_launch_description():
         PathJoinSubstitution([
             startup_pkg,
             "urdf",
-            "robot",
+            "software_robot",
             "urdf",
-            "robot.urdf.xacro"
+            "software_robot.urdf.xacro"
         ]),
         " robot_backend:=", backend,
         " camera_update_rate:=30",

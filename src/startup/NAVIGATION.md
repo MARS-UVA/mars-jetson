@@ -179,10 +179,10 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
   segment ground on slopes.
 - **Mapping ground classification:** With simulated LiDAR enabled, RTAB-Map
   builds occupancy grids using height passthrough instead of surface normals
-  (`Grid/NormalsSegmentation=false`). `Grid/MaxGroundHeight=-0.08` classifies
-  points at or below -0.08 m as ground in the gravity-aligned robot frame
+  (`Grid/NormalsSegmentation=false`). `Grid/MaxGroundHeight=-0.06` classifies
+  points at or below -0.06 m as ground in the gravity-aligned robot frame
   (`Grid/MapFrameProjection=false`, `Grid/GroundIsObstacle=false`). The wheel
-  radius (0.1778 m) minus axle height (0.04445 m) predicts floor Z=-0.13335 m,
+  radius (0.16894 m) minus axle height (0.05715 m) predicts floor Z=-0.11179 m,
   leaving about 5 cm tolerance. This is a flat-arena setting; raised terrain
   above the cutoff remains an obstacle. Existing saved local grids must be
   rebuilt or a fresh database used to evaluate the new classification.
@@ -241,10 +241,9 @@ and [adding a separate smoother](https://docs.nav2.org/jazzy/tutorials/general_t
 
 Blue is the default navigation front. `base_link` is centered at the CAD origin,
 with +X toward the blue drums, +Y left, and +Z up. The fixed joint from `base_link`
-to `frame_assembly` has yaw +pi/2, because blue is CAD -Y. RTAB-Map and wheel
+to `frame_assembly` has yaw -pi/2, because blue is CAD +Y. RTAB-Map and wheel
 odometry use `base_link`; Nav2 footprints are expressed in those axes.
-Gazebo subtracts that fixed joint yaw from the original CAD spawn yaw so the
-physical robot retains its original orientation in the arena. UI teleop
+Gazebo spawns the updated robot with the blue end along world +X. UI teleop
 reversal remains owned by the UI. Selecting orange during a run is not implemented
 by this fixed convention; it will need coordinated logical-frame, velocity,
 footprint, and navigation-goal handling rather than rotating the odometry frame.

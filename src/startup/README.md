@@ -11,9 +11,10 @@ ros2 launch startup launch.py robot_backend:=gazebo
 ```
 
 By default, simulations start two Gazebo `rgbd_camera` sensors facing opposite sides of the robot
-(-Y/blue and +Y/orange in `frame_assembly`), each tilted 15 degrees downward.
-The blue camera sits above the legacy `front_camera` position. The
-original front/rear cameras are independent: front is blue and rear is orange.
+(+Y/blue and -Y/orange in `frame_assembly`), each tilted 15 degrees downward.
+The RGB-D cameras sit above the chassis camera brackets. The front camera is
+blue and the rear camera is orange. The default model is the updated
+[software_robot (Bruno)](urdf/software_robot/README.md).
 Both sides are active by default. To disable one side for testing, pass
 `disable_blue:=true` (front) or `disable_orange:=true` (rear). Each flag disables
 that side's camera, RGB-D sensor, and ROS bridges. Both flags default to `false`.
@@ -56,7 +57,8 @@ in this sensor model. RTAB-Map can be launched separately as described below.
 
 Configuration locations:
 
-- `urdf/robot/urdf/rgbd.gazebo.xacro`: mounting pose, frames and sensor settings.
+- `urdf/software_robot/urdf/software_robot.urdf.xacro`: mounting poses.
+- `urdf/common/rgbd.gazebo.xacro`: RGB-D frames and sensor settings.
 - `config/rgbd_blue_bridge.yaml` and `config/rgbd_orange_bridge.yaml`: Gazebo-to-ROS topic mappings.
 - `launch/rgbd_sim.launch.py`: image/calibration and point-cloud bridges, plus RViz.
 - `config/RGBDRViz.rviz`: RViz layout loaded in simulation.
@@ -108,7 +110,7 @@ separately, pass the same LiDAR flag when creating the robot description with Xa
 Stop any manually launched RTAB-Map instance before using this option.
 The existing controller configuration disables wheel odometry TF publication
 (`enable_odom_tf: false`), allowing RTAB-Map odometry to own
-`odom -> frame_assembly`. That controller setting also applies when RTAB-Map is
+`odom -> base_link`. That controller setting also applies when RTAB-Map is
 disabled; restore it to true if returning to wheel odometry, and do not run
 RTAB-Map odometry TF alongside it.
 

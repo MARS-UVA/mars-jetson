@@ -139,7 +139,7 @@ def test_explicit_prior_override_is_preserved(prior):
 @pytest.mark.parametrize('lidar', ['false', 'true'])
 @pytest.mark.parametrize('color', ['false', 'true'])
 def test_simulation_always_spawns_both_camera_pairs(lidar, color):
-    document = xacro.process_file(str(ROOT / 'urdf/robot/urdf/robot.urdf.xacro'), mappings={
+    document = xacro.process_file(str(ROOT / 'urdf/software_robot/urdf/software_robot.urdf.xacro'), mappings={
         'robot_backend': 'gazebo', 'serial_port': '/dev/ttyUSB0',
         'camera_update_rate': '30', 'enable_lidar': lidar, 'color_cameras': color,
     })
@@ -210,7 +210,7 @@ def test_disabled_sides_are_excluded_from_bridges_and_mapping(
     ('true', 'false'), ('false', 'true'), ('true', 'true'),
 ])
 def test_disabled_sides_are_absent_from_spawned_sensors(disable_blue, disable_orange):
-    document = xacro.process_file(str(ROOT / 'urdf/robot/urdf/robot.urdf.xacro'), mappings={
+    document = xacro.process_file(str(ROOT / 'urdf/software_robot/urdf/software_robot.urdf.xacro'), mappings={
         'robot_backend': 'gazebo', 'serial_port': '/dev/ttyUSB0', 'camera_update_rate': '30',
         'disable_blue': disable_blue, 'disable_orange': disable_orange,
     })

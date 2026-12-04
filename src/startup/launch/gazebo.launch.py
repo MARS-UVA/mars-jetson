@@ -34,10 +34,9 @@ import math
 import tempfile
 
 
-# Gazebo spawns the URDF root (blue-forward base_link). Preserve the original
-# CAD frame_assembly world yaw despite its fixed +pi/2 joint from base_link.
-CAD_SPAWN_YAW = 1.5708
-CAD_YAW_IN_BASE = math.pi / 2
+# Gazebo spawns blue-forward base_link. Updated CAD +Y is blue/front.
+CAD_SPAWN_YAW = -math.pi / 2
+CAD_YAW_IN_BASE = -math.pi / 2
 
 
 def enabled_cameras(context):
@@ -152,9 +151,9 @@ def launch_rtabmap(context):
             '--Rtabmap/CreateIntermediateNodes false '
             '--Reg/Strategy 1 '
             '--RGBD/ProximityBySpace true --Grid/Sensor 0 '
-            # Flat arena: wheel radius 0.1778 - axle Z 0.04445 gives
-            # ground Z ~-0.133 m in base_link. Allow ~5 cm floor tolerance.
-            '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight -0.08 '
+            # Updated CAD tire radius 0.16894 - axle Z 0.05715 gives
+            # ground Z ~-0.112 m in base_link. Allow ~5 cm floor tolerance.
+            '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight -0.06 '
             '--Grid/MapFrameProjection false --Grid/GroundIsObstacle false '
             # Remove body returns from occupancy grids in blue-forward base_link axes.
             '--Grid/FootprintLength 1.80 --Grid/FootprintWidth 0.76 '
@@ -214,7 +213,7 @@ def generate_launch_description():
     os.environ['GAZEBO_MODEL_PATH'] = f"$GAZEBO_MODEL_PATH:{get_package_share_directory('startup')}/models"
     # Nodes important for running the simulation and controlling the robot
     # Center the robot in the assumed 2 x 2 m starting zone.
-    # Tires reach 0.13335 m below base_link; start clear of the floor and settle.
+    # Tires reach 0.11179 m below base_link; start clear of the floor and settle.
     gz_spawn_entity = Node(
         package='ros_gz_sim',
         executable='create',
