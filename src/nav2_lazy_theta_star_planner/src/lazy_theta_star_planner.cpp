@@ -422,8 +422,8 @@ nav_msgs::msg::Path LazyThetaStarPlanner::createPlan(
       continue;
     }
     if (std::abs(kPi - turn) < 1e-3) {
-      throw nav2_core::NoValidPathCouldBeFound(
-              "Cannot create a collision-free fillet for a reversing path corner");
+      ++i;
+      continue;
     }
     const double tangent_factor = std::tan(turn * 0.5);
     const double max_radius =
@@ -493,8 +493,7 @@ nav_msgs::msg::Path LazyThetaStarPlanner::createPlan(
         tangent_end);
       i += arc.size();
     } else {
-      throw nav2_core::NoValidPathCouldBeFound(
-              "Could not create a collision-free fillet for a path corner");
+      ++i;
     }
   }
 
