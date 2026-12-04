@@ -42,6 +42,7 @@ def generate_launch_description():
     enable_lidar = LaunchConfiguration("enable_lidar")
     color_cameras = LaunchConfiguration("color_cameras")
     control_station_ip = LaunchConfiguration("control_station_ip")
+    robot_selection = LaunchConfiguration("robot_selection")
     serial_port = LaunchConfiguration("serial_port")
     choose_sim_map = LaunchConfiguration("choose_sim_map")
 
@@ -55,8 +56,14 @@ def generate_launch_description():
         default_value=EnvironmentVariable("CONTROL_STATION_IP", default_value="192.168.50.60"),
         description="IP address of the control station for network communication",
     )
+    robot_selection_arg = DeclareLaunchArgument(
+        'robot_selection',
+        default_value='br',
+        choices=['br', 'fr', 'gd'],
+        description='Select teleoperation node: br (Bruno), fr (front loader), gd (ground drum; not available yet).',
+    )
     
-    args = [backend_arg, control_station_ip_arg, DeclareLaunchArgument(
+    args = [backend_arg, control_station_ip_arg, robot_selection_arg, DeclareLaunchArgument(
         'no_gui', default_value='false',
         description='Disable Gazebo, RViz, and RTAB-Map windows in simulation',
     ), DeclareLaunchArgument(
@@ -167,6 +174,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(PathJoinSubstitution([startup_pkg, 'launch', 'robot.launch.py'])),
         launch_arguments={
             'robot_backend': backend,
+            'robot_selection': robot_selection,
             'legacy_webrtc': LaunchConfiguration('legacy_webrtc'),
         }.items()
     ))

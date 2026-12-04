@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
@@ -17,7 +17,8 @@ def generate_launch_description():
         "controllers.yaml"
     )
 
-    teleop = Node(
+    robot_selection = LaunchConfiguration('robot_selection')
+    teleop_bruno = Node(
         package='teleop',
         executable='teleop',
         name='teleop',
@@ -30,7 +31,24 @@ def generate_launch_description():
             'deadband': 0.05
         }],
         arguments=['--ros-args', '--log-level', 'WARN'],
-        respawn=True
+        respawn=True,
+        condition=IfCondition(PythonExpression(["'", robot_selection, "' == 'br'"]))
+    )
+    teleop_front_loader = Node(
+        package='teleop',
+        executable='teleop_front_loader',
+        name='teleop_front_loader',
+        output='screen',
+        parameters=[{
+            'linear_axis': 'left_y',
+            'turn_axis': 'left_x_inverted',
+            'full_forward_magnitude': 0.6,
+            'turn_speed_scale': 2.0,
+            'deadband': 0.05
+        }],
+        arguments=['--ros-args', '--log-level', 'WARN'],
+        respawn=True,
+        condition=IfCondition(PythonExpression(["'", robot_selection, "' == 'fr'"]))
     )
     dig = Node(
         package='digdump_actions',
@@ -198,7 +216,14 @@ def generate_launch_description():
 
 
     return LaunchDescription([
-        teleop, 
+        DeclareLaunchArgument(
+            'robot_selection',
+            default_value='br',
+            choices=['br', 'fr', 'gd'],
+            description='Select teleoperation node: br (Bruno), fr (front loader), gd (ground drum; not available yet).',
+        ),
+        teleop_bruno,
+        teleop_front_loader,
         dig,
         dump,
         controller,

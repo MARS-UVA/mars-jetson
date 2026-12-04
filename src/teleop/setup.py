@@ -23,7 +23,8 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
-            'teleop = teleop.teleop:main'
+            'teleop = teleop.teleop:main',
+            'teleop_front_loader = teleop.teleop_front_loader:main',
         ],
     },
 )

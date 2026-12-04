@@ -18,6 +18,11 @@ def raise_arms(velocity, front_arm: bool, back_arm: bool, msg: Float64MultiArray
     if back_arm:
         msg.data[BACK_ARM_INDEX] = velocity
 
+def lift_bucket(arm_1_velocity: float, arm_2_velocity: float, msg: Float64MultiArray) -> None:
+    """Set separate velocities for the two arm actuators supporting the bucket."""
+    msg.data[FRONT_ARM_INDEX] = clamp(arm_1_velocity, -2.0, 2.0)
+    msg.data[BACK_ARM_INDEX] = clamp(arm_2_velocity, -2.0, 2.0)
+
 # Stops spinning the bucket drum(s) selected
 def stop_drum_spin(front_arm: bool, back_arm: bool, arm_drum_control: Float64MultiArray) -> None:
     if front_arm:
