@@ -12,6 +12,16 @@ from launch_ros.parameter_descriptions import ParameterValue
 from launch.conditions import IfCondition
 
 
+def validate_robot_model(context):
+    if LaunchConfiguration('robot_model').perform(context) != 'software_robot':
+        if LaunchConfiguration('robot_backend').perform(context) != 'gazebo':
+            raise RuntimeError('CAD previews require robot_backend:=gazebo')
+        for flag in ('enable_nav2', 'enable_rtabmap', 'enable_lidar'):
+            if IfCondition(LaunchConfiguration(flag)).evaluate(context):
+                raise RuntimeError(f'CAD previews do not support {flag}')
+    return []
+
+
 def launch_nav2(context):
     if not IfCondition(LaunchConfiguration('enable_nav2')).evaluate(context):
         return []
@@ -40,6 +50,7 @@ def launch_nav2(context):
 
 def generate_launch_description():
     backend = LaunchConfiguration("robot_backend")
+    robot_model = LaunchConfiguration('robot_model')
     enable_rtabmap = LaunchConfiguration("enable_rtabmap")
     enable_lidar = LaunchConfiguration("enable_lidar")
     color_cameras = LaunchConfiguration("color_cameras")
@@ -59,6 +70,10 @@ def generate_launch_description():
     )
     
     args = [backend_arg, control_station_ip_arg, DeclareLaunchArgument(
+        'robot_model', default_value='software_robot',
+        choices=['software_robot', 'front_loader', 'ground_drum'],
+        description='Robot to spawn; front_loader and ground_drum are CAD exports awaiting simulation integration',
+    ), DeclareLaunchArgument(
         'no_gui', default_value='false',
         description='Disable Gazebo, RViz, and RTAB-Map windows in simulation',
     ), DeclareLaunchArgument(
@@ -135,23 +150,22 @@ def generate_launch_description():
         respawn=True,
     ))
 
-    # Process the xacro file and create the robot description
     robot_description = Command([
-        "xacro ",
-        PathJoinSubstitution([
-            startup_pkg,
-            "urdf",
-            "software_robot",
-            "urdf",
-            "software_robot.urdf.xacro"
+        'xacro ', PathJoinSubstitution([
+            startup_pkg, 'urdf', robot_model, 'urdf',
+            PythonExpression([
+                "{'software_robot': 'software_robot.urdf.xacro', ",
+                "'front_loader': 'front_loader_assembly.urdf', 'ground_drum': 'assembly_5.urdf'}['",
+                robot_model, "']",
+            ]),
         ]),
-        " robot_backend:=", backend,
-        " camera_update_rate:=30",
-        " disable_blue:=", LaunchConfiguration('disable_blue'),
-        " disable_orange:=", LaunchConfiguration('disable_orange'),
-        " enable_lidar:=", enable_lidar,
-        " serial_port:=", serial_port,
-        " color_cameras:=", color_cameras,
+        ' robot_backend:=', backend,
+        ' camera_update_rate:=30',
+        ' disable_blue:=', LaunchConfiguration('disable_blue'),
+        ' disable_orange:=', LaunchConfiguration('disable_orange'),
+        ' enable_lidar:=', enable_lidar,
+        ' serial_port:=', serial_port,
+        ' color_cameras:=', color_cameras,
     ])
 
 
@@ -171,13 +185,15 @@ def generate_launch_description():
         launch_arguments={
             'robot_backend': backend,
             'legacy_webrtc': LaunchConfiguration('legacy_webrtc'),
-        }.items()
+        }.items(),
+        condition=IfCondition(PythonExpression(["'", robot_model, "' == 'software_robot'"])),
     ))
 
     nodes.append(IncludeLaunchDescription(
         PythonLaunchDescriptionSource(PathJoinSubstitution([startup_pkg, 'launch', 'gazebo.launch.py'])),
         launch_arguments={
             'robot_backend': backend,
+            'robot_model': LaunchConfiguration('robot_model'),
             'no_gui': LaunchConfiguration('no_gui'),
             'enable_rviz': IfElseSubstitution(
                 LaunchConfiguration('enable_nav2'),
@@ -220,6 +236,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         *args,
+        OpaqueFunction(function=validate_robot_model),
         SetEnvironmentVariable(
             name="CONTROL_STATION_IP",
             value=control_station_ip,

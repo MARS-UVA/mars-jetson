@@ -9,7 +9,7 @@
         <visual>
             <origin xyz="-0.0523898 -0.071567 -1.07245e-18" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Actuator.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Actuator.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />
@@ -25,7 +25,7 @@
         <visual>
             <origin xyz="-0.0655711 -0.084056 -6.93889e-18" rpy="0 0 -0.153431" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Actuator_Housing.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Actuator_Housing.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -41,7 +41,7 @@
         <visual>
             <origin xyz="-1.73472e-18 0.035831 0.0129519" rpy="0.346858 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Front_Pivot.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Front_Pivot.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -57,7 +57,7 @@
         <visual>
             <origin xyz="5.53805e-21 -0.2286 -2.28595e-19" rpy="0 -0.00292848 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/HexShaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/HexShaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.529412_0.568627_0.600000_0.000000_0.000000">
                 <color rgba="0.529412 0.568627 0.6 1" />
@@ -66,7 +66,7 @@
         <visual>
             <origin xyz="0 -0.2286 -1.38778e-17" rpy="7.9377e-23 -0.00292848 -5.42103e-20" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Drum.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Drum.stl" scale="1 1 1" />
             </geometry>
             <material name="0.513725_0.415686_0.733333_0.000000_0.000000">
                 <color rgba="0.513726 0.415686 0.733333 1" />
@@ -82,7 +82,7 @@
         <visual>
             <origin xyz="-0.0634594 -7.77452e-19 -0.112078" rpy="3.58025e-18 -0.193427 -3.69036e-17" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Motor_holder.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Motor_holder.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -101,7 +101,7 @@
         <visual>
             <origin xyz="-0.0378157 0.0586707 -0.0568787" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Part_1_1.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Part_1_1.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -110,7 +110,7 @@
         <visual>
             <origin xyz="-0.007493 0.040132 -0.0076708" rpy="0 1.5708 3.14159" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Track_Hugger.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Track_Hugger.stl" scale="1 1 1" />
             </geometry>
             <material name="0.980392_0.796078_0.262745_0.000000_0.000000">
                 <color rgba="0.980392 0.796078 0.262745 1" />
@@ -126,7 +126,7 @@
         <visual>
             <origin xyz="0 -0.0396875 -1.94413e-18" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/PDR_Wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/PDR_Wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.141176_0.694118_0.650980_0.000000_0.000000">
                 <color rgba="0.141176 0.694118 0.65098 1" />
@@ -142,7 +142,7 @@
         <visual>
             <origin xyz="0 -0.0396875 -1.94413e-18" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/PDR_Wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/PDR_Wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.141176_0.694118_0.650980_0.000000_0.000000">
                 <color rgba="0.141176 0.694118 0.65098 1" />
@@ -158,7 +158,7 @@
         <visual>
             <origin xyz="0 -0.0396875 -1.94413e-18" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/PDR_Wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/PDR_Wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.141176_0.694118_0.650980_0.000000_0.000000">
                 <color rgba="0.141176 0.694118 0.65098 1" />
@@ -174,7 +174,7 @@
         <visual>
             <origin xyz="0 -0.0396875 -1.94413e-18" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/PDR_Wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/PDR_Wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.141176_0.694118_0.650980_0.000000_0.000000">
                 <color rgba="0.141176 0.694118 0.65098 1" />
@@ -190,7 +190,7 @@
         <visual>
             <origin xyz="0.0609021 0.0365366 -0.112014" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Drivetrain.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Drivetrain.stl" scale="1 1 1" />
             </geometry>
             <material name="0.800000_0.800000_0.800000_0.000000_0.000000">
                 <color rgba="0.8 0.8 0.8 1" />
@@ -199,7 +199,7 @@
         <visual>
             <origin xyz="0.0609021 0.620737 0.0403861" rpy="-1.5708 1.45699e-16 -3.14159" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Part_1.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Part_1.stl" scale="1 1 1" />
             </geometry>
             <material name="0.372549_0.654902_0.239216_0.000000_0.000000">
                 <color rgba="0.372549 0.654902 0.239216 1" />
@@ -208,7 +208,7 @@
         <visual>
             <origin xyz="0.0609021 0.0365366 -0.112014" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Part_2.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Part_2.stl" scale="1 1 1" />
             </geometry>
             <material name="0.231373_0.380392_0.705882_0.000000_0.000000">
                 <color rgba="0.231373 0.380392 0.705882 1" />
@@ -217,7 +217,7 @@
         <visual>
             <origin xyz="0.0609021 -0.578063 0.319986" rpy="3.14159 -0 0" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/MB_17_Bracket.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/MB_17_Bracket.stl" scale="1 1 1" />
             </geometry>
             <material name="0.745098_0.737255_0.729412_0.000000_0.000000">
                 <color rgba="0.745098 0.737255 0.729412 1" />
@@ -226,7 +226,7 @@
         <visual>
             <origin xyz="0.109551 0.438495 -0.0514652" rpy="0 1.5708 -3.14159" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Part_2_1.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Part_2_1.stl" scale="1 1 1" />
             </geometry>
             <material name="0.231373_0.380392_0.705882_0.000000_0.000000">
                 <color rgba="0.231373 0.380392 0.705882 1" />
@@ -235,7 +235,7 @@
         <visual>
             <origin xyz="0.279977 0.366737 -0.143764" rpy="-1.5708 -0 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Gusset.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Gusset.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -244,7 +244,7 @@
         <visual>
             <origin xyz="0.279977 -0.141263 -0.143764" rpy="-1.5708 -0 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Gusset.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Gusset.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -253,7 +253,7 @@
         <visual>
             <origin xyz="-0.158173 0.366737 -0.143764" rpy="-1.5708 -0 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Gusset.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Gusset.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -262,7 +262,7 @@
         <visual>
             <origin xyz="0.279977 -0.141263 -0.143764" rpy="-3.14159 -1.36282e-26 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -271,7 +271,7 @@
         <visual>
             <origin xyz="-0.158173 0.366737 -0.143764" rpy="-3.14159 2.14946e-22 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -280,7 +280,7 @@
         <visual>
             <origin xyz="-0.313748 0.366631 -0.143764" rpy="1.5708 -0 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Center_Shaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Center_Shaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.349020_0.376471_0.400000_0.000000_0.000000">
                 <color rgba="0.34902 0.376471 0.4 1" />
@@ -289,7 +289,7 @@
         <visual>
             <origin xyz="-0.307398 0.366737 -0.143764" rpy="7.21645e-16 -5.55109e-17 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -298,7 +298,7 @@
         <visual>
             <origin xyz="-0.158173 -0.141263 -0.143764" rpy="-1.5708 -0 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Gusset.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Gusset.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -307,7 +307,7 @@
         <visual>
             <origin xyz="-0.158173 -0.141263 -0.143764" rpy="-3.14159 1.38146e-26 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -316,7 +316,7 @@
         <visual>
             <origin xyz="0.279977 0.366737 -0.143764" rpy="0 1.5708 2.77556e-16" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Motor.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Motor.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -325,7 +325,7 @@
         <visual>
             <origin xyz="-0.158173 -0.141263 -0.143764" rpy="0 1.5708 -3.14159" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Motor.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Motor.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -334,7 +334,7 @@
         <visual>
             <origin xyz="-0.313748 -0.141369 -0.143764" rpy="1.5708 -0 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Center_Shaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Center_Shaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.349020_0.376471_0.400000_0.000000_0.000000">
                 <color rgba="0.34902 0.376471 0.4 1" />
@@ -343,7 +343,7 @@
         <visual>
             <origin xyz="-0.307398 -0.141263 -0.143764" rpy="7.21645e-16 -5.55112e-17 1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -352,7 +352,7 @@
         <visual>
             <origin xyz="0.279977 -0.141263 -0.143764" rpy="0 -1.5708 3.14159" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Motor.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Motor.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -361,7 +361,7 @@
         <visual>
             <origin xyz="-0.158173 0.366737 -0.143764" rpy="0 -1.5708 -2.22045e-16" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Motor.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Motor.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -370,7 +370,7 @@
         <visual>
             <origin xyz="0.279977 0.366737 -0.143764" rpy="-3.14159 1.67858e-24 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -379,7 +379,7 @@
         <visual>
             <origin xyz="0.435552 0.366842 -0.143764" rpy="1.5708 -0 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Center_Shaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Center_Shaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.349020_0.376471_0.400000_0.000000_0.000000">
                 <color rgba="0.34902 0.376471 0.4 1" />
@@ -388,7 +388,7 @@
         <visual>
             <origin xyz="0.429202 0.366737 -0.143764" rpy="7.77156e-16 1.67858e-24 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />
@@ -397,7 +397,7 @@
         <visual>
             <origin xyz="0.435552 -0.141158 -0.143764" rpy="1.5708 -0 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/Center_Shaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/Center_Shaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.349020_0.376471_0.400000_0.000000_0.000000">
                 <color rgba="0.34902 0.376471 0.4 1" />
@@ -406,7 +406,7 @@
         <visual>
             <origin xyz="0.429202 -0.141263 -0.143764" rpy="6.66134e-16 -4.93038e-32 -1.5708" />
             <geometry>
-                <mesh filename="package://assembly_5/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/ground_drum/meshes/_1_2__Hex_Clamping_Shaft_Collar_Mirrored_Mirrored.stl" scale="1 1 1" />
             </geometry>
             <material name="0.215686_0.215686_0.215686_0.000000_0.000000">
                 <color rgba="0.215686 0.215686 0.215686 1" />

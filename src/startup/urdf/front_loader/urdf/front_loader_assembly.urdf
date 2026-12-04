@@ -9,7 +9,7 @@
         <visual>
             <origin xyz="2.22045e-16 0.434388 0.0942748" rpy="0.213715 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/actuator_base.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/actuator_base.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />
@@ -25,7 +25,7 @@
         <visual>
             <origin xyz="2.22045e-16 0.434388 0.0942748" rpy="0.213715 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/actuator_base.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/actuator_base.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />
@@ -48,7 +48,7 @@
         <visual>
             <origin xyz="2.22045e-16 0.0126054 -0.00154692" rpy="-0.122108 0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/actuator_shaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/actuator_shaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -64,7 +64,7 @@
         <visual>
             <origin xyz="2.22045e-16 0.0126054 -0.00154692" rpy="-0.122108 0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/actuator_shaft.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/actuator_shaft.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -81,7 +81,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/ebox.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/ebox.stl" scale="1 1 1" />
             </geometry>
             <material name="0.972549_0.529412_0.003922_0.000000_0.000000">
                 <color rgba="0.972549 0.529412 0.00392157 1" />
@@ -97,7 +97,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/estop.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/estop.stl" scale="1 1 1" />
             </geometry>
             <material name="1.000000_0.000000_0.000000_0.000000_0.000000">
                 <color rgba="1 0 0 1" />
@@ -113,7 +113,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/frame.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/frame.stl" scale="1 1 1" />
             </geometry>
             <material name="0.341176_0.776471_0.741176_0.000000_0.000000">
                 <color rgba="0.341176 0.776471 0.741176 1" />
@@ -129,7 +129,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/kraken.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/kraken.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -145,7 +145,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/kraken_1.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/kraken_1.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -161,7 +161,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/kraken_2.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/kraken_2.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -177,7 +177,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/kraken_3.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/kraken_3.stl" scale="1 1 1" />
             </geometry>
             <material name="0.301961_0.301961_0.301961_0.000000_0.000000">
                 <color rgba="0.301961 0.301961 0.301961 1" />
@@ -193,7 +193,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/lidar.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/lidar.stl" scale="1 1 1" />
             </geometry>
             <material name="0.262745_0.282353_0.301961_0.000000_0.000000">
                 <color rgba="0.262745 0.282353 0.301961 1" />
@@ -211,7 +211,7 @@
         <visual>
             <origin xyz="-0.0254 -0.021997 0.01905" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/mount.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/mount.stl" scale="1 1 1" />
             </geometry>
             <material name="0.231373_0.380392_0.705882_0.000000_0.000000">
                 <color rgba="0.231373 0.380392 0.705882 1" />
@@ -227,7 +227,7 @@
         <visual>
             <origin xyz="-0.0254 -0.021997 0.01905" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/mount.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/mount.stl" scale="1 1 1" />
             </geometry>
             <material name="0.231373_0.380392_0.705882_0.000000_0.000000">
                 <color rgba="0.231373 0.380392 0.705882 1" />
@@ -244,7 +244,7 @@
         <visual>
             <origin xyz="0.18415 -0.606802 0.0583973" rpy="-0.0916071 0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/scooper.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/scooper.stl" scale="1 1 1" />
             </geometry>
             <material name="0.615686_0.811765_0.929412_0.000000_0.000000">
                 <color rgba="0.615686 0.811765 0.929412 1" />
@@ -261,7 +261,7 @@
         <visual>
             <origin xyz="0 0.0762 -3.88825e-19" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />
@@ -277,7 +277,7 @@
         <visual>
             <origin xyz="0 0.0762 -3.88825e-19" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />
@@ -293,7 +293,7 @@
         <visual>
             <origin xyz="0 0 -3.88825e-19" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />
@@ -309,7 +309,7 @@
         <visual>
             <origin xyz="0 0 -3.88825e-19" rpy="0 -0 0" />
             <geometry>
-                <mesh filename="package://front_loader_assembly/meshes/wheel.stl" scale="1 1 1" />
+                <mesh filename="package://startup/urdf/front_loader/meshes/wheel.stl" scale="1 1 1" />
             </geometry>
             <material name="0.647059_0.647059_0.647059_0.000000_0.000000">
                 <color rgba="0.647059 0.647059 0.647059 1" />

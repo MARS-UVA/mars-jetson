@@ -14,12 +14,12 @@
 
 from launch import LaunchDescription
 from launch.conditions import IfCondition, UnlessCondition
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, GroupAction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, GroupAction, LogInfo
 from launch.actions import RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
-    Command, EnvironmentVariable, FindExecutable, IfElseSubstitution,
+    AndSubstitution, Command, EnvironmentVariable, FindExecutable, IfElseSubstitution,
     LaunchConfiguration, NotSubstitution, PathJoinSubstitution, PythonExpression,
 )
 
@@ -34,12 +34,9 @@ import math
 import tempfile
 
 
-# Gazebo spawns blue-forward base_link. Updated CAD +Y is blue/front.
-CAD_SPAWN_YAW = -math.pi / 2
-CAD_YAW_IN_BASE = -math.pi / 2
-
-
 def enabled_cameras(context):
+    if LaunchConfiguration('robot_model', default='software_robot').perform(context) != 'software_robot':
+        return []
     return [side for side in ('blue', 'orange')
             if not IfCondition(LaunchConfiguration(f'disable_{side}', default='false')).evaluate(context)]
 
@@ -209,25 +206,32 @@ def launch_rtabmap(context):
 def generate_launch_description():
     # Launch Arguments
     use_sim_time = LaunchConfiguration('use_sim_time', default=True)
+    robot_model = LaunchConfiguration('robot_model', default='software_robot')
+    software_model = PythonExpression(["'", robot_model, "' == 'software_robot'"])
 
     os.environ['GAZEBO_MODEL_PATH'] = f"$GAZEBO_MODEL_PATH:{get_package_share_directory('startup')}/models"
     # Nodes important for running the simulation and controlling the robot
     # Center the robot in the assumed 2 x 2 m starting zone.
-    # Tires reach 0.11179 m below base_link; start clear of the floor and settle.
+    # Spawn height/orientation come from the selected model's CAD bounds.
     gz_spawn_entity = Node(
         package='ros_gz_sim',
         executable='create',
         output='screen',
         arguments=['-topic', 'robot_description', '-name',
-                   'Bruno', '-allow_renaming', 'true',
+                   IfElseSubstitution(software_model, if_value='Bruno', else_value=robot_model),
+                   '-allow_renaming', 'true',
                     '-x', PythonExpression([
                         "'0.95' if '", LaunchConfiguration('choose_sim_map'),
                         "' == 'arena_ucf.world' else '1.0'"]),
                     '-y', PythonExpression([
                         "'0.735' if '", LaunchConfiguration('choose_sim_map'),
                         "' == 'arena_ucf.world' else '1.0'"]),
-                    '-z', '0.16',
-                    '-Y', str(CAD_SPAWN_YAW - CAD_YAW_IN_BASE),],
+                    '-z', PythonExpression([
+                        "{'software_robot': 0.16, 'front_loader': 0.201, 'ground_drum': 0.322}['",
+                        robot_model, "']"]),
+                    '-Y', PythonExpression([
+                        "{'software_robot': 0.0, 'front_loader': -1.57079632679, 'ground_drum': 1.57079632679}['",
+                        robot_model, "']"])],
     )
 
     # Bridge
@@ -244,7 +248,7 @@ def generate_launch_description():
         package='ros_gz_bridge',
         executable='parameter_bridge',
         name='lidar_bridge',
-        condition=IfCondition(LaunchConfiguration('enable_lidar')),
+        condition=IfCondition(AndSubstitution(software_model, LaunchConfiguration('enable_lidar'))),
         parameters=[{'use_sim_time': use_sim_time}],
         arguments=[
             '/unilidar/imu@sensor_msgs/msg/Imu[gz.msgs.IMU',
@@ -263,7 +267,8 @@ def generate_launch_description():
                 package='ros_gz_image', executable='image_bridge',
                 name=f'{camera}_image_bridge',
                 arguments=[f'/{camera}/image_raw'],
-                condition=UnlessCondition(LaunchConfiguration(f'disable_{side}')),
+                condition=IfCondition(AndSubstitution(
+                    software_model, NotSubstitution(LaunchConfiguration(f'disable_{side}')))),
                 parameters=[{
                     'qos': 'sensor_data', 'use_sim_time': use_sim_time,
                     # Keep dashboard H.264 settings aligned with cameras.launch.py.
@@ -279,7 +284,8 @@ def generate_launch_description():
                 package='ros_gz_bridge', executable='parameter_bridge',
                 name=f'{camera}_info_bridge',
                 arguments=[f'/{camera}/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo'],
-                condition=UnlessCondition(LaunchConfiguration(f'disable_{side}')),
+                condition=IfCondition(AndSubstitution(
+                    software_model, NotSubstitution(LaunchConfiguration(f'disable_{side}')))),
                 parameters=[{'use_sim_time': use_sim_time}],
                 output='screen',
             ),
@@ -289,6 +295,7 @@ def generate_launch_description():
         package='startup',
         executable='actuator_position_feedback',
         name='actuator_position_feedback',
+        condition=IfCondition(software_model),
         parameters=[PathJoinSubstitution([
             FindPackageShare('startup'), 'config',
             'actuator_feedback.yaml']), {'use_sim_time': use_sim_time}],
@@ -299,13 +306,21 @@ def generate_launch_description():
         package='rviz2',
         executable='rviz2',
         name='rviz2',
-        arguments=['-d', PathJoinSubstitution([FindPackageShare('startup'), 'config', 'robot.rviz'])],
+        arguments=[
+            '-d', PathJoinSubstitution([FindPackageShare('startup'), 'config', 'robot.rviz']),
+            '-f', IfElseSubstitution(software_model, if_value='frame_assembly', else_value='root'),
+        ],
         parameters=[{'use_sim_time': use_sim_time}],
         output='screen',
         condition=UnlessCondition(LaunchConfiguration('no_gui')),
     )
 
     ld = LaunchDescription([
+        DeclareLaunchArgument(
+            'robot_model', default_value='software_robot',
+            choices=['software_robot', 'front_loader', 'ground_drum'],
+            description='Robot to spawn; front_loader and ground_drum are CAD exports awaiting simulation integration',
+        ),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument(
             'no_gui', default_value='false',
@@ -354,6 +369,10 @@ def generate_launch_description():
             'choose_sim_map', default_value='arena_nasa.world',
             description='Choose the Gazebo world to load (arena_nasa.world, arena_nasa_copy.world, arena_nasa_copy2.world, or arena_nasa_copy3.world)',
         ),
+        LogInfo(
+            msg=['Spawning ', robot_model, ' as a CAD export; sensors and controllers are not integrated yet.'],
+            condition=UnlessCondition(software_model),
+        ),
         OpaqueFunction(function=launch_rgbd_sync),
         OpaqueFunction(function=launch_rtabmap),
         IncludeLaunchDescription(
@@ -367,6 +386,7 @@ def generate_launch_description():
                 'disable_blue': LaunchConfiguration('disable_blue'),
                 'disable_orange': LaunchConfiguration('disable_orange'),
             }.items(),
+            condition=IfCondition(software_model),
         ),
         mock_actuator_feedback,
         SetEnvironmentVariable(

@@ -18,7 +18,8 @@ setup(
         (os.path.join('share', package_name, 'config', 'cropboxes'), glob('config/cropboxes/*')),
         (os.path.join('share', package_name, 'urdf', 'common'), glob('urdf/common/*')),
         *[(os.path.join('share', package_name, os.path.dirname(path)), [path])
-          for path in glob('urdf/software_robot/**/*', recursive=True) if os.path.isfile(path)],
+          for model in ('software_robot', 'front_loader', 'ground_drum')
+          for path in glob(f'urdf/{model}/**/*', recursive=True) if os.path.isfile(path)],
         (os.path.join('share', package_name, 'urdf'), ['urdf/scene_info.xml']),
         (os.path.join('share', package_name, 'world'), glob('world/*')),
         *[(os.path.join('share', package_name, os.path.dirname(path)), [path]) for path in glob('models/**/*', recursive=True) if os.path.isfile(path)],

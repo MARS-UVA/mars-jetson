@@ -5,6 +5,7 @@ import runpy
 import xml.etree.ElementTree as ET
 
 from launch import LaunchContext, LaunchDescription
+from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 from launch_ros.actions import Node, SetParameter, SetRemap
@@ -23,6 +24,8 @@ def load(filename, settings):
     for action in description.entities:
         if isinstance(action, DeclareLaunchArgument):
             action.execute(context)
+    if 'validate_robot_model' in module:
+        module['validate_robot_model'](context)
     return module, description, context
 
 
@@ -80,7 +83,7 @@ def test_gui_controls_and_navigation_override(no_gui, nav_view, nav2):
     assert mapping_arguments['subscribe_scan_cloud'] == 'true'
 
     rgbd = included(description, 'enable_rviz')
-    assert rgbd.condition is None
+    assert rgbd.condition.evaluate(context)
     _, description, context = load('rgbd_sim.launch.py', arguments(rgbd, context))
     nodes = [action for action in description.entities if isinstance(action, Node)]
     sensor_view = next(node for node in nodes if node.node_package == 'rviz2')
@@ -170,7 +173,7 @@ def test_disabled_sides_are_excluded_from_bridges_and_mapping(
         'disable_blue': disable_blue, 'disable_orange': disable_orange,
     })
     rgbd = included(description, 'enable_rviz')
-    assert rgbd.condition is None
+    assert rgbd.condition.evaluate(context)
     _, child, child_context = load('rgbd_sim.launch.py', arguments(rgbd, context))
     active = sum(value == 'false' for value in (disable_blue, disable_orange))
     bridges = [action for action in child.entities
@@ -231,3 +234,65 @@ def test_camera_defaults_and_removed_switches():
         assert 'rtabmap_sync' not in names
         assert context.launch_configurations['disable_blue'] == 'false'
         assert context.launch_configurations['disable_orange'] == 'false'
+
+
+@pytest.mark.parametrize('model', ['software_robot', 'front_loader', 'ground_drum'])
+def test_robot_selection_reaches_description_and_gazebo(model):
+    _, description, context = load('launch.py', {'robot_backend': 'gazebo', 'robot_model': model})
+    robot = ET.fromstring(arguments(included(description, 'robot_description'), context)['robot_description'])
+    assert robot.get('name') == {
+        'software_robot': 'software_robot',
+        'front_loader': 'front_loader_assembly', 'ground_drum': 'assembly_5',
+    }[model]
+    control = included(description, 'legacy_webrtc')
+    assert control.condition.evaluate(context) is (model == 'software_robot')
+    gazebo_arguments = arguments(included(description, 'choose_sim_map'), context)
+    assert gazebo_arguments['robot_model'] == model
+    _, gazebo, gazebo_context = load('gazebo.launch.py', gazebo_arguments)
+    spawn = next(action for action in gazebo.entities
+                 if isinstance(action, Node) and action.node_package == 'ros_gz_sim')
+    command = [perform_substitutions(gazebo_context, normalize_to_list_of_substitutions(part))
+               for part in spawn.cmd]
+    assert command[command.index('-name')+1] == ('Bruno' if model == 'software_robot' else model)
+    assert float(command[command.index('-z')+1]) > 0
+    if model == 'software_robot':
+        assert len(robot.findall('ros2_control/joint')) == 8
+        return
+    filename = 'front_loader_assembly.urdf' if model == 'front_loader' else 'assembly_5.urdf'
+    original = ET.parse(ROOT / 'urdf' / model / 'urdf' / filename).getroot()
+    assert [(joint.attrib, [(child.tag, child.attrib) for child in joint])
+            for joint in robot.findall('joint')] == [
+        (joint.attrib, [(child.tag, child.attrib) for child in joint])
+        for joint in original.findall('joint')]
+    assert [mesh.attrib for mesh in robot.findall('.//mesh')] == [
+        mesh.attrib for mesh in original.findall('.//mesh')]
+    share = Path(get_package_share_directory('startup'))
+    for mesh in robot.findall('.//mesh'):
+        uri = mesh.get('filename')
+        assert uri.startswith(f'package://startup/urdf/{model}/meshes/')
+        assert (share / uri.removeprefix('package://startup/')).is_file()
+    assert not included(gazebo, 'enable_rviz').condition.evaluate(gazebo_context)
+    for node in gazebo.entities:
+        if isinstance(node, Node) and node.condition is not None and node.node_package in (
+                'ros_gz_image', 'ros_gz_bridge', 'startup'):
+            assert not node.condition.evaluate(gazebo_context)
+
+
+@pytest.mark.parametrize('model', ['front_loader', 'ground_drum'])
+@pytest.mark.parametrize('flag', ['enable_nav2', 'enable_rtabmap', 'enable_lidar'])
+def test_previews_reject_unavailable_sensor_and_navigation_modes(model, flag):
+    with pytest.raises(RuntimeError, match=flag):
+        load('launch.py', {'robot_backend': 'gazebo', 'robot_model': model, flag: 'true'})
+
+
+@pytest.mark.parametrize('model', ['front_loader', 'ground_drum'])
+@pytest.mark.parametrize('backend', ['serial', 'mock'])
+def test_preview_selection_requires_gazebo(model, backend):
+    with pytest.raises(RuntimeError, match='robot_backend:=gazebo'):
+        load('launch.py', {'robot_backend': backend, 'robot_model': model})
+
+
+@pytest.mark.parametrize('model', ['robot', 'unknown', '../robot'])
+def test_robot_selection_rejects_legacy_and_unknown_models(model):
+    with pytest.raises(RuntimeError, match='robot_model'):
+        load('launch.py', {'robot_backend': 'gazebo', 'robot_model': model})

@@ -2,6 +2,36 @@
 
 For navigation goals on the RTAB-Map map, see [Optional Nav2 navigation](NAVIGATION.md).
 
+Choose the URDF with `robot_model:=software_robot` (default),
+`robot_model:=front_loader`, or `robot_model:=ground_drum`:
+
+```bash
+./gazebo_deploy.sh robot_model:=software_robot no_gui:=true
+./gazebo_deploy.sh robot_model:=front_loader no_gui:=true
+./gazebo_deploy.sh robot_model:=ground_drum no_gui:=true
+```
+
+Stop each launch before trying the next. The selector loads the existing files
+directly. The front-loader and ground-drum mesh paths resolve through the
+`startup` package; their joints and other model data are unchanged. Their Gazebo import issues and controller/sensor
+integration are separate work; selecting them does not make them simulation-ready.
+Bruno's control, filtering, camera bridges, and simulated actuator feedback are
+only started for `software_robot`. The other choices require the Gazebo backend
+and reject navigation, mapping, and LiDAR flags until those features are integrated.
+
+To test selection without starting Gazebo, run in the dev container:
+
+```bash
+colcon build --packages-select startup --symlink-install
+source setup_terminal.sh
+python3 -m pytest src/startup/test/test_sim_gui_launch.py -q -k robot_selection
+ros2 launch startup launch.py --show-args
+```
+
+Expected: the selection tests pass and `--show-args` lists all three `robot_model`
+choices with `software_robot` as the default. The camera instructions below
+apply to `software_robot`.
+
 In the dev container, build and launch from the workspace root:
 
 ```bash

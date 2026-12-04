@@ -2,8 +2,10 @@
 
 `startup/launch.py` loads `urdf/software_robot/urdf/software_robot.urdf.xacro`
 by default. The wrapper adds the existing camera, RGB-D, LiDAR/IMU topics and
-ros2_control interfaces to `software_robot_assembly.urdf`. Other robot variants
-will be connected in a separate change; there is no legacy model selector.
+ros2_control interfaces to `software_robot_assembly.urdf`. `robot_model` also
+selects the `front_loader` and `ground_drum` CAD exports with corrected mesh
+paths; their joint definitions are unchanged. Remaining Gazebo import fixes and controller/sensor integration remain separate steps. There is
+no legacy `robot` selection.
 
 ## Mechanical conventions
 
