@@ -8,6 +8,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
+from launch.substitutions import PathJoinSubstitution
 
 
 def generate_launch_description():
@@ -158,6 +160,35 @@ def generate_launch_description():
         output="screen"
     )
 
+    map_relay = Node(
+        package='startup',
+        executable='map_cloud_relay',
+        name='map_cloud_relay',
+        output='screen',
+    )
+    map_compressor = Node(
+        package='point_cloud_transport',
+        executable='republish',
+        name='rtabmap_cloud_map_draco',
+        output='screen',
+        parameters=[
+            PathJoinSubstitution([
+                FindPackageShare('startup'), 'config', 'rtabmap_cloud_map_draco.yaml',
+            ]),
+            {
+                'use_sim_time': ParameterValue(PythonExpression([
+                    "'", LaunchConfiguration('robot_backend', default='serial'),
+                    "' == 'gazebo'",
+                ]), value_type=bool),
+            },
+        ],
+        remappings=[
+            ('in', '/map_cloud_relay/cloud'),
+            ('out/draco', '/rtabmap/cloud_map/draco'),
+        ],
+    )
+    map_compression_nodes = [map_relay, map_compressor]
+
     controllers = [
         Node(
             package="controller_manager",
@@ -210,6 +241,7 @@ def generate_launch_description():
         apriltag,
         apriltaggate,
         apriltaggateclient,
+        *map_compression_nodes,
         *controllers
     ])
 
