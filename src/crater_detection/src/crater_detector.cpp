@@ -38,6 +38,7 @@ CraterDetector::CraterDetector()
     {
         create_publisher<visualization_msgs::msg::MarkerArray>("/crater_detection/diagnostics", 10)
     }
+    , m_header { }
     , m_ground_coeff_a { 0.f }
     , m_ground_coeff_b { 0.f }
     , m_ground_coeff_c { 0.f }
@@ -50,9 +51,11 @@ CraterDetector::CraterDetector()
 {
     RCLCPP_INFO(get_logger(), "starting to do stuff...");
 
+    m_header.frame_id = "base_link";
+    m_header.stamp = now();
+
     // initialize ground plane diagnostic marker
-    m_diagnostic_ground.header.frame_id = "map";
-    m_diagnostic_ground.ns = "crater_diagnostic_ground_plane";
+    m_diagnostic_ground.ns = "ground_plane";
     m_diagnostic_ground.id = 0;
     m_diagnostic_ground.type = visualization_msgs::msg::Marker::CUBE;
     m_diagnostic_ground.action = visualization_msgs::msg::Marker::ADD;
@@ -112,6 +115,8 @@ void CraterDetector::cloud_ground_callback(const sensor_msgs::msg::PointCloud2::
     m_clusters.clear();
     m_craters.clear();
 
+    m_header = msg->header;
+
     clear_diagnostics();
     update_plane_diagnostic(coefficients);
 
@@ -153,15 +158,38 @@ void CraterDetector::cloud_ground_callback(const sensor_msgs::msg::PointCloud2::
     // create cluster point clouds and store in m_clusters
     for (pcl::PointIndices& cluster_indices : all_cluster_indices)
     {
+        bool should_reject { };
+
+        // reject tiny clusters
+        if ((should_reject = cluster_indices.indices.size() < 10))
+        {
+            RCLCPP_INFO(get_logger(), "rejecting cluster with %ld points (too small)", cluster_indices.indices.size());
+            continue;
+        }
+
         pcl::PointCloud<pcl::PointXYZ>::Ptr cluster { new pcl::PointCloud<pcl::PointXYZ> };
+
         for (const int index : cluster_indices.indices)
         {
+            // reject entire cluster if too far
+            if (std::hypot(cloud->points[index].data[0], cloud->points[index].data[1]) > max_horizontal_distance)
+            {
+                RCLCPP_INFO(get_logger(), "rejecting cluster with %ld points (too far)", cluster_indices.indices.size());
+                should_reject = true;
+                break;
+            }
+
             cluster->points.push_back(cloud->points[index]);
         }
+
+        if (should_reject)
+        {
+            continue; // looking forward to C++29
+        }
+
         cluster->width = cluster->size();
         cluster->height = 1;
         m_clusters.emplace_back(cluster);
-        // RCLCPP_INFO(get_logger(), "a cluster has %ld points", cluster->size());
     }
 
     // find craters in each cluster
@@ -173,7 +201,6 @@ void CraterDetector::cloud_ground_callback(const sensor_msgs::msg::PointCloud2::
     for (const Crater& crater : m_craters)
     {
         add_crater_diagnostic(crater);
-        RCLCPP_INFO(get_logger(), "crater found at (%.3f, %.3f, %.3f) with radius %.3f", crater.x, crater.y, crater.z, crater.radius);
     }
 
     publish_diagnostics();
@@ -191,10 +218,16 @@ void CraterDetector::cloud_obstacles_callback(const sensor_msgs::msg::PointCloud
 
 void CraterDetector::publish_diagnostics() const
 {
+    visualization_msgs::msg::Marker delete_marker;
+    delete_marker.header = m_header;
+    delete_marker.action = visualization_msgs::msg::Marker::DELETEALL;
+
     visualization_msgs::msg::MarkerArray msg { };
+    msg.markers.push_back(delete_marker);
     msg.markers.push_back(m_diagnostic_ground);
     msg.markers.insert(msg.markers.end(), m_diagnostic_clusters.begin(), m_diagnostic_clusters.end());
     msg.markers.insert(msg.markers.end(), m_diagnostic_craters.begin(), m_diagnostic_craters.end());
+
     m_pub_diagnostics->publish(msg);
 }
 
@@ -210,9 +243,9 @@ void CraterDetector::update_plane_diagnostic(pcl::ModelCoefficients::Ptr ransac_
     float b { ransac_plane_coefficients->values[1] };
     float c { ransac_plane_coefficients->values[2] };
 
-    m_diagnostic_ground.header.stamp = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
+    m_diagnostic_ground.header = m_header;
     m_diagnostic_ground.action = visualization_msgs::msg::Marker::MODIFY;
-    
+
     Eigen::Vector3f normal { a, b, c };
 
     // make normal vector point up
@@ -245,10 +278,9 @@ void CraterDetector::update_plane_diagnostic(pcl::ModelCoefficients::Ptr ransac_
 void CraterDetector::add_cluster_point_diagnostic(float x, float y, float z)
 {
     visualization_msgs::msg::Marker marker;
-    marker.header.frame_id = "map";
-    marker.header.stamp = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());;
-    marker.ns = "crater_diagnostic_cluster_point_"s + std::to_string(m_diagnostic_clusters.size());
-    marker.id = m_diagnostic_clusters.size() + 1;
+    marker.header = m_header;
+    marker.ns = "cluster_points";
+    marker.id = m_diagnostic_clusters.size();
     marker.type = visualization_msgs::msg::Marker::SPHERE;
     marker.action = visualization_msgs::msg::Marker::ADD;
     marker.scale.x =
@@ -262,17 +294,15 @@ void CraterDetector::add_cluster_point_diagnostic(float x, float y, float z)
     marker.color.g = 0.8f;
     marker.color.b = 0.1f;
     marker.color.a = 0.8f;
-    marker.lifetime = rclcpp::Duration::from_seconds(10.f);
     m_diagnostic_clusters.emplace_back(marker);
 }
 
 void CraterDetector::add_crater_diagnostic(const Crater& crater)
 {
     visualization_msgs::msg::Marker marker;
-    marker.header.frame_id = "map";
-    marker.header.stamp = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());;
-    marker.ns = "crater_diagnostic_crater_"s + std::to_string(m_diagnostic_craters.size());
-    marker.id = m_diagnostic_craters.size() + m_diagnostic_clusters.size() + 1;
+    marker.header = m_header;
+    marker.ns = "craters";
+    marker.id = m_diagnostic_craters.size();
     marker.type = visualization_msgs::msg::Marker::CYLINDER;
     marker.action = visualization_msgs::msg::Marker::ADD;
     marker.scale.x = crater.radius * 2;
@@ -286,7 +316,6 @@ void CraterDetector::add_crater_diagnostic(const Crater& crater)
     marker.color.g = 0.3f;
     marker.color.b = 0.5f;
     marker.color.a = 0.6f;
-    marker.lifetime = rclcpp::Duration::from_seconds(5.f);
     m_diagnostic_craters.emplace_back(marker);
 }
 
@@ -323,13 +352,12 @@ void CraterDetector::find_crater(pcl::PointCloud<pcl::PointXYZ>::Ptr original_cl
     seg.setDistanceThreshold(0.05); // in meters
     seg.setMaxIterations(1000);
     seg.setInputCloud(cluster);
-    seg.setRadiusLimits(0.1, 0.8); // in meters
-
+    seg.setRadiusLimits(0.1, 0.667); // in meters
     seg.segment(*inliers, *coefficients);
 
-    if (float ir { (float)inliers->indices.size() / cluster->size() }; ir < 0.3f)
+    // reject if inlier ratio is too low
+    if (float ir { (float)inliers->indices.size() / cluster->size() }; ir < 0.5f)
     {
-        RCLCPP_INFO(get_logger(), "cluster rejected; inlier ratio too low (%.3f)", ir);
         return;
     }
 
@@ -340,6 +368,12 @@ void CraterDetector::find_crater(pcl::PointCloud<pcl::PointXYZ>::Ptr original_cl
         coefficients->values[2], // z
         coefficients->values[3]  // radius
     };
+
+    // reject if crater is too far
+    if (std::hypot(crater.x, crater.y) > max_horizontal_distance)
+    {
+        return;
+    }
 
     m_craters.emplace_back(crater);
 }

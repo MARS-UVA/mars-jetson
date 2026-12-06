@@ -7,6 +7,7 @@
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <visualization_msgs/msg/marker.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
+#include <std_msgs/msg/header.hpp>
 
 // everything is in meters
 
@@ -28,12 +29,18 @@ public:
     // in meters
     inline static const float depth_threshold { -0.05f };
 
+    // reject clusters with points that are too far away (in meters)
+    inline static const float max_horizontal_distance { 4.2f };
+
 private:
 
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr m_sub_cloud_ground;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr m_sub_cloud_obstacles;
 
     rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr m_pub_diagnostics;
+
+    // keep a copy of message header from cloud ground
+    std_msgs::msg::Header m_header;
 
     // ground plane coefficients (z = ax + by + c)
     float m_ground_coeff_a;
@@ -65,6 +72,7 @@ private:
     void clear_diagnostics();
 
     // add/update visualization markers to diagnostic vectors
+    // fun fact: visualization_msgs::msg::Marker::ADD == visualization_msgs::msg::Marker::MODIFY
     void update_plane_diagnostic(pcl::ModelCoefficients::Ptr ransac_plane_coefficients);
     void add_cluster_point_diagnostic(float x, float y, float z);
     void add_crater_diagnostic(const Crater& crater);
