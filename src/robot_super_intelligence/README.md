@@ -181,6 +181,37 @@ For a new machine, subclass `Machine` under `machines/`, defining `state_types`,
 class and register its string name in `MACHINES` in `machines/__init__.py`.
 No action-interface change is needed. Empty or unknown machine names are rejected.
 
+## BrunoEarlyDump
+
+`states/bruno_early_dump.py` dumps at the centre of the berm early in a run.
+Starting at the berm centre facing the wall with full drums, it raises both
+arms to `DUMP_ARM_TARGET` using `position` feedback, turns `turn_angle`
+(+90 degrees by default), spins the drums in the dump direction for
+`dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
+heading. Arms and drums are driven directly through a StateIO lease, not the
+Dump action.
+
+`BrunoEarlyDump('nav')` turns with Nav2 goals in the odometry frame;
+`BrunoEarlyDump('direct')` turns through the lease, closing the loop on `odom`
+yaw. In direct mode, less than 5 degrees of progress in 3 s, or more than 15 s,
+counts as a failed turn.
+
+- `EARLY_DUMP_SUCCESS`: every step finished.
+- `POSSIBLY_BEACHED`: a turn failed (any Nav2 failure, or a direct-mode stall
+  or timeout).
+- `FAILED`: no odometry within 2 s of starting or lost while turning, no arm
+  feedback, arms too slow to reach the dumping height, or the outputs could not
+  be leased.
+
+`DUMP_ARM_TARGET` (0.6) is a placeholder until the dumping height is measured.
+All thresholds are constructor arguments.
+
+```bash
+# Drive to the berm centre, then early-dump (Nav2 turns / direct turns).
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test, time_limit_sec: 120.0}' --feedback
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test_direct, time_limit_sec: 120.0}' --feedback
+```
+
 ## Run
 
 `one_cycle` follows DigTraverseDump, then navigates to the `Excavation approach`

@@ -988,3 +988,168 @@ def test_states_cannot_publish_on_motor_topics(system):
     assert response.result.outcome == 'FAILED'
     assert not s.manager.busy
     assert not any(list(a.data) == DRUM for a in s.arms)
+
+
+# BrunoEarlyDump end to end through the real muxes.
+
+import math
+
+from nav_msgs.msg import Odometry
+from serial_msgs.msg import Position
+
+from robot_super_intelligence.states import BrunoEarlyDump
+from robot_super_intelligence.states.bruno_early_dump import wrap, yaw_of
+
+
+class SimBruno:
+    """Turns with the drive mux output and moves the arms with the arm mux output."""
+
+    def __init__(self, s, turn_scale=1.0, arm_rate=0.3):
+        self.s = s
+        self.turn_scale = turn_scale
+        self.arm_rate = arm_rate
+        self.yaw = 0.0
+        self.max_yaw = 0.0
+        self.front = self.back = 0.9
+        self.velocity = (None, 0.0)
+        self.last = time.monotonic()
+        self.odom_pub = s.node.create_publisher(Odometry, 'odom', 10)
+        self.position_pub = s.node.create_publisher(Position, 'position', 10)
+        s.node.create_subscription(Twist, 'cmd_vel', self.on_velocity, 10)
+        s.node.create_timer(0.02, self.step)
+
+    def on_velocity(self, message):
+        self.velocity = (time.monotonic(), message.angular.z)
+
+    def step(self):
+        now = time.monotonic()
+        dt, self.last = now - self.last, now
+        stamp, angular = self.velocity
+        # Like the wheel controller's cmd_vel_timeout.
+        if stamp is not None and now - stamp < 0.5:
+            self.yaw = wrap(self.yaw + angular * self.turn_scale * dt)
+            self.max_yaw = max(self.max_yaw, self.yaw)
+        # The arm/drum velocity controller holds its last command.
+        arm = list(self.s.arms[-1].data) if self.s.arms else [0.0] * 4
+        self.front = max(0.0, self.front - arm[0] * self.arm_rate * dt)
+        self.back = max(0.0, self.back - arm[1] * self.arm_rate * dt)
+        odom = Odometry()
+        odom.header.frame_id = 'odom'
+        odom.pose.pose.orientation.z = math.sin(self.yaw / 2.0)
+        odom.pose.pose.orientation.w = math.cos(self.yaw / 2.0)
+        self.odom_pub.publish(odom)
+        self.position_pub.publish(Position(
+            front_actuator_position=self.front, back_actuator_position=self.back))
+
+
+def register_early_dump_machine(s, state):
+    class EarlyDumpOnly(Machine):
+        state_types = (BrunoEarlyDump, RunEnd)
+        initial_state = BrunoEarlyDump
+        end_state = RunEnd
+        success_outcomes = frozenset({Outcome.EARLY_DUMP_SUCCESS})
+        transitions = {(BrunoEarlyDump, outcome): RunEnd for outcome in BrunoEarlyDump.outcomes}
+
+        @classmethod
+        def from_goal(cls, request, arena_markers=None):
+            return cls(request.time_limit_sec, states={BrunoEarlyDump: state, RunEnd: RunEnd()})
+
+    s.manager.machines['early_dump_only'] = EarlyDumpOnly
+
+
+DUMPING = [0.0, 0.0, -1.0, -1.0]
+
+
+def test_early_dump_direct_rotation_end_to_end(system):
+    s = system
+    clear(s)
+    robot = SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('direct', dump_time_sec=3.0))
+    goal = s.send('early_dump_only', limit=40.0)
+    assert goal.accepted
+    s.until(lambda: any(list(a.data) == DUMPING for a in s.arms), timeout=15)
+    # The drums only spin once the arms are up and Bruno has turned.
+    assert max(robot.front, robot.back) <= 0.6
+    assert robot.yaw == pytest.approx(math.pi / 2, abs=0.08)
+    future = goal.get_result_async()
+    s.until(future.done, timeout=15)
+    response = future.result()
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert response.result.outcome == 'EARLY_DUMP_SUCCESS'
+    assert robot.yaw == pytest.approx(0.0, abs=0.08)
+    assert robot.max_yaw == pytest.approx(math.pi / 2, abs=0.1)
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    assert s.manager.control.mode == RobotState.TELEOP
+    assert not s.manager.busy
+
+
+def test_early_dump_direct_rotation_that_cannot_turn_is_possibly_beached(system):
+    s = system
+    clear(s)
+    SimBruno(s, turn_scale=0.0)
+    register_early_dump_machine(s, BrunoEarlyDump('direct', dump_time_sec=3.0))
+    goal = s.send('early_dump_only', limit=40.0)
+    future = goal.get_result_async()
+    s.until(future.done, timeout=20)
+    response = future.result()
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'POSSIBLY_BEACHED'
+    assert not any(list(a.data) == DUMPING for a in s.arms)
+    s.until(lambda: s.velocities and s.velocities[-1].angular.z == 0.0)
+
+
+def test_estop_while_dumping_stops_the_drums(system):
+    s = system
+    clear(s)
+    SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('direct', dump_time_sec=5.0))
+    goal = s.send('early_dump_only', limit=40.0)
+    s.until(lambda: s.arms and list(s.arms[-1].data) == DUMPING, timeout=15)
+    assert s.call(s.estop, True).success
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'ESTOP'
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    spin_for(s, 0.3)
+    assert list(s.arms[-1].data) == [0.0] * 4
+
+
+def test_early_dump_navigation_rotation_end_to_end(system):
+    s = system
+    clear(s)
+    robot = SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('nav', dump_time_sec=3.0))
+    navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    goal = s.send('early_dump_only', limit=40.0)
+    s.until(lambda: navigate.goal is not None, timeout=10)
+    first = navigate.goal
+    target = navigate.request.pose
+    assert target.header.frame_id == 'odom'
+    assert yaw_of(target.pose.orientation) == pytest.approx(math.pi / 2)
+    assert max(robot.front, robot.back) <= 0.6
+    assert not any(list(a.data) == DUMPING for a in s.arms)
+    robot.yaw = math.pi / 2  # Nav2 turned the robot.
+    navigate.finish()
+    s.until(lambda: navigate.goal is not first, timeout=10)
+    assert any(list(a.data) == DUMPING for a in s.arms)
+    assert yaw_of(navigate.request.pose.pose.orientation) == pytest.approx(0.0)
+    navigate.finish()
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert response.result.outcome == 'EARLY_DUMP_SUCCESS'
+    assert list(s.arms[-1].data) == [0.0] * 4
+
+
+def test_early_dump_navigation_failure_is_possibly_beached(system):
+    s = system
+    clear(s)
+    SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('nav', dump_time_sec=3.0))
+    navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    goal = s.send('early_dump_only', limit=40.0)
+    s.until(lambda: navigate.goal is not None, timeout=10)
+    navigate.finish(success=False, error_code=105)  # FAILED_TO_MAKE_PROGRESS
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'POSSIBLY_BEACHED'
+    assert not any(list(a.data) == DUMPING for a in s.arms)
