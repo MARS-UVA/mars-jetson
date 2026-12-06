@@ -35,10 +35,22 @@ class ControlRouting:
         self.arm_stop_topic = node.declare_parameter('arm_stop_topic', 'arm_drum_control/stop').value
         self.arm_topics = {source: node.declare_parameter(
             f'arm_topics.{source}', f'arm_drum_control/{source}').value
-            for source in ('teleop', 'dig', 'dump')}
+            for source in ('teleop', 'dig', 'dump', 'state')}
         stop_topic = node.declare_parameter('stop_velocity_topic', 'cmd_vel/stop').value
         self.stop_velocity_pub = node.create_publisher(Twist, stop_topic, 1)
         self.stop_arm_pub = node.create_publisher(Float64MultiArray, self.arm_stop_topic, 1)
+        # Outputs leased to machine states. Created once so the muxes are
+        # already connected when a lease is granted.
+        self.state_velocity_topic = node.declare_parameter(
+            'state_velocity_topic', 'cmd_vel/state').value
+        self.state_command_timeout_sec = node.declare_parameter(
+            'state_command_timeout_sec', 0.5).value
+        self.state_velocity_pub = node.create_publisher(Twist, self.state_velocity_topic, 1)
+        self.state_arm_pub = node.create_publisher(
+            Float64MultiArray, self.arm_topics['state'], 1)
+        self._motor_topics = frozenset(topic.strip('/') for topic in (
+            lock_topic, stop_topic, self.arm_stop_topic, self.state_velocity_topic,
+            *self.arm_topics.values()))
         self.mux = node.create_client(MuxSelect, 'arm_drum_mux/select')
         self.estop_service = node.create_service(SetBool, 'robot_state/estop', self.on_estop, callback_group=self.services_group)
         self.teleop_service = node.create_service(SetBool, 'robot_state/teleop', self.on_teleop, callback_group=self.services_group)
@@ -52,6 +64,10 @@ class ControlRouting:
         self.lock_pub.publish(Bool(data=True))
         self.publish_mode(RobotState.ESTOP)
         self.heartbeat()
+
+    def motor_topics(self):
+        """Configured routing topics that reach the robot outputs, without leading '/'."""
+        return self._motor_topics
 
     def heartbeat(self):
         self.lock_pub.publish(Bool(data=self.outputs_locked))
@@ -68,8 +84,15 @@ class ControlRouting:
         self.heartbeat()
         if self.mux.service_is_ready():
             self.stop_future = self.mux.call_async(MuxSelect.Request(topic=self.arm_stop_topic))
+            self.stop_future.add_done_callback(self.stop_selected)
         else:
             self.stop_future = None
+
+    def stop_selected(self, future):
+        # The mux handles messages before service requests, so zeros sent while
+        # it was still switching may have been dropped. Resend them on stop.
+        if self.outputs_locked:
+            self.heartbeat()
 
     def select(self, source, on_complete):
         """Select a source, reporting None on success or an exception on failure."""
@@ -128,7 +151,7 @@ class ControlRouting:
         try:
             if not self.mux.service_is_ready():
                 raise RuntimeError('Arm/drum mux unavailable')
-            if source not in ('', 'teleop', 'navigation', 'dig', 'dump'):
+            if source not in ('', 'teleop', 'navigation', 'dig', 'dump', 'state'):
                 raise ValueError(f'Unknown operation source: {source}')
             self.hold_outputs()
             if self.stop_future is None:

@@ -34,6 +34,10 @@ class Machine:
         self.done = False
         self.state.enter()
 
+    def bind(self, io):
+        """Give every state its ROS access through setup(io) before the run starts."""
+        io.run_setup(self.states.values())
+
     @property
     def state(self):
         return self.states[self.current]

@@ -23,6 +23,10 @@
         topic: cmd_vel/dump
         timeout: 0.5
         priority: 50
+      state:
+        topic: cmd_vel/state
+        timeout: 0.5
+        priority: 50
     locks:
       stop:
         topic: control/locks/stop
@@ -35,6 +39,7 @@
       - arm_drum_control/teleop
       - arm_drum_control/dig
       - arm_drum_control/dump
+      - arm_drum_control/state
     initial_topic: arm_drum_control/stop
     output_topic: arm_drum_controller/commands
     lazy: false
@@ -50,3 +55,8 @@
       teleop: arm_drum_control/teleop
       dig: arm_drum_control/dig
       dump: arm_drum_control/dump
+      state: arm_drum_control/state
+    # Outputs leased to machine states through StateIO.acquire_outputs().
+    state_velocity_topic: cmd_vel/state
+    # Leased outputs get zeros when a state stops commanding for this long.
+    state_command_timeout_sec: 0.5

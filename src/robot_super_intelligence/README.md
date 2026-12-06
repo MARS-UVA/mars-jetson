@@ -97,6 +97,57 @@ Traversal states inherit `Traverse`, provide a destination callable, and declare
 `success_outcome`. If a previously valid destination disappears during a run,
 they report `FAILED`.
 
+### Topics, timers, and outputs from a state (`state_io.py`)
+
+States that need ROS directly override `setup(self, io)`. The manager calls it
+once per run, before any state starts, with that run's `StateIO`:
+
+```python
+def setup(self, io):
+    self.io = io
+    self.position = io.subscribe(Position, 'position')        # .value, .age()
+    self.status = io.publisher(String, 'early_dump/status')   # ordinary topics only
+
+def start(self, dispatch, on_complete):
+    def ready(lease, error):
+        if error is not None:
+            on_complete(Outcome.FAILED)
+            return
+        started = self.io.now()
+        def tick():
+            if self.io.now() - started >= 4.0:
+                lease.release(lambda: on_complete(Outcome.DUMP_SUCCESS))
+            else:
+                lease.arm(front_drum=-1.0)
+        self.io.timer(0.1, tick)
+    self.io.acquire_outputs(ready)
+```
+
+- `subscribe` and `publisher` work only inside `setup`, so connections exist
+  before they are needed and nothing accumulates across cycles. Everything is
+  destroyed when the run finishes.
+- `publisher` refuses topics that reach the robot outputs (`cmd_vel*`,
+  `arm_drum_control*`, `arm_drum_controller*`, `base_controller*`, and the
+  configured routing and lock topics).
+- `timer` belongs to the running state and stops when it calls `on_complete` or
+  is canceled.
+- `acquire_outputs` asks for the outputs. The grant goes through
+  `ControlRouting.select('state')`, the same lock, drain, and mux switch used for
+  dispatched actions, onto the `cmd_vel/state` and `arm_drum_control/state`
+  inputs. `lease.arm(...)` and `lease.drive(linear, angular)` then reach the
+  robot. `lease.release(on_released)` sends zeros and locks the outputs again.
+- Cancel, E-stop, deadline, and shutdown revoke the lease: zeros are sent, the
+  state's timers stop, and further lease commands are ignored. A lease left held
+  when a state completes is released before the machine advances.
+- A dispatched operation and a lease never run together; the second one gets
+  `CHILD_BUSY` or an error.
+- If a lease receives no command for `state_command_timeout_sec` (0.5 s), zeros
+  are sent until commands resume, because the arm/drum controller has no timeout.
+- An exception in a state's subscription, timer, or lease callback fails the run.
+
+`test/fake_io.py` provides `FakeIO` for testing states without ROS: feed
+messages, grant or deny leases, and advance time to fire timers.
+
 Standalone ROS operations are separate adapters in `operations.py`. They own
 `client`, `valid(request)`, `send_goal(request, feedback, on_response)`, `source`,
 and `mode`; they are not machine states. Register new adapters in the manager's
