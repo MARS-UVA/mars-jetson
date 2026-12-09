@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from action_msgs.msg import GoalStatus
-from autonomy_msgs.action import ManageRobot
+from nav2_msgs.action import NavigateToPose
 
 from robot_super_intelligence.child_operation import ChildOperation
 from robot_super_intelligence.operations import DigOperation, DumpOperation, NavigationOperation
@@ -75,12 +75,13 @@ def test_child_reports_category_after_source_release_and_preserves_stop_reason(c
 
     control = SimpleNamespace(select=Mock(side_effect=select))
     complete, failed, idle = Mock(), Mock(), Mock()
-    child = ChildOperation(Mock(), control, {ManageRobot.Goal.NAVIGATE: operation},
+    child = ChildOperation(Mock(), control, {NavigateToPose.Goal: operation},
                            Mock(), failed, idle)
-    request = ManageRobot.Goal(operation=ManageRobot.Goal.NAVIGATE)
-    request.target_pose.header.frame_id = 'map'
-    request.target_pose.pose.orientation.w = 1.0
+    request = NavigateToPose.Goal()
+    request.pose.header.frame_id = 'map'
+    request.pose.pose.orientation.w = 1.0
     child.start(request, complete)
+    assert operation.client.send_goal_async.call_args.args[0] is request
     assert child.goal is goal
     if reason:
         child.cancel(reason)

@@ -25,9 +25,9 @@ Outcomes:
 
 import math
 
-from autonomy_msgs.action import ManageRobot
 from geometry_msgs.msg import Point
 from nav_msgs.msg import Odometry
+from nav2_msgs.action import NavigateToPose
 from serial_msgs.msg import Position
 
 from .state import State
@@ -235,12 +235,12 @@ class BrunoEarlyDump(State):
             self.rotate_directly(target_yaw, done)
 
     def rotate_with_navigation(self, target_yaw, done):
-        goal = ManageRobot.Goal(operation=ManageRobot.Goal.NAVIGATE)
-        goal.target_pose.header.frame_id = self.origin.header.frame_id
+        goal = NavigateToPose.Goal()
+        goal.pose.header.frame_id = self.origin.header.frame_id
         origin = self.origin.pose.pose.position
-        goal.target_pose.pose.position = Point(x=origin.x, y=origin.y, z=origin.z)
-        goal.target_pose.pose.orientation.z = math.sin(target_yaw / 2.0)
-        goal.target_pose.pose.orientation.w = math.cos(target_yaw / 2.0)
+        goal.pose.pose.position = Point(x=origin.x, y=origin.y, z=origin.z)
+        goal.pose.pose.orientation.z = math.sin(target_yaw / 2.0)
+        goal.pose.pose.orientation.w = math.cos(target_yaw / 2.0)
 
         def navigated(outcome):
             if outcome == 'SUCCESS':

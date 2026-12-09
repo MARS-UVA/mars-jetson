@@ -4,8 +4,8 @@ import math
 from types import SimpleNamespace
 
 import pytest
-from autonomy_msgs.action import ManageRobot
 from nav_msgs.msg import Odometry
+from nav2_msgs.action import NavigateToPose
 from serial_msgs.msg import Position
 
 from robot_super_intelligence.machines import (
@@ -74,7 +74,7 @@ class Dispatch:
         self.goals.append(SimpleNamespace(goal=goal, answer=on_result))
 
     def yaw(self, index):
-        return yaw_of(self.goals[index].goal.target_pose.pose.orientation)
+        return yaw_of(self.goals[index].goal.pose.pose.orientation)
 
 
 def started(mode, robot_kwargs=None, sense=True, **state_kwargs):
@@ -131,9 +131,9 @@ def test_nav_mode_releases_outputs_for_each_navigation_goal():
     t.robot.run(2.0)
     assert len(t.dispatch.goals) == 1
     goal = t.dispatch.goals[0].goal
-    assert goal.operation == ManageRobot.Goal.NAVIGATE
-    assert goal.target_pose.header.frame_id == 'odom'
-    position = goal.target_pose.pose.position
+    assert isinstance(goal, NavigateToPose.Goal)
+    assert goal.pose.header.frame_id == 'odom'
+    position = goal.pose.pose.position
     assert (position.x, position.y) == (1.0, 2.0)
     assert t.dispatch.yaw(0) == pytest.approx(math.pi / 2)
     assert t.io._lease is None and t.io.releases == 1
@@ -144,7 +144,7 @@ def test_nav_mode_releases_outputs_for_each_navigation_goal():
     assert len(drum_commands(t.io)) * 0.1 == pytest.approx(4.0, abs=0.15)
     assert len(t.dispatch.goals) == 2
     assert t.dispatch.yaw(1) == pytest.approx(0.0)
-    back = t.dispatch.goals[1].goal.target_pose.pose.position
+    back = t.dispatch.goals[1].goal.pose.pose.position
     assert (back.x, back.y) == (1.0, 2.0)
     assert t.io._lease is None and t.io.releases == 2
     assert t.outcomes == []

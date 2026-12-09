@@ -21,7 +21,7 @@ class ChildOperation:
         self.cancel_sent = False
         self.result_retry = False
 
-    def start(self, request, on_complete):
+    def start(self, goal, on_complete):
         """Report an outcome after the child is terminal and its source released."""
         if self.active or self.blocked():
             on_complete('CHILD_BUSY')
@@ -31,17 +31,17 @@ class ChildOperation:
         if self.reason:
             self.finish(self.reason)
             return
-        state = self.operations.get(request.operation)
+        state = self.operations.get(type(goal))
         self.operation = state
         if state is None or not state.client.server_is_ready():
             self.finish('SERVER_UNAVAILABLE')
-        elif not state.valid(request):
+        elif not state.valid(goal):
             self.finish('INVALID_GOAL')
         else:
             self.control.select(state.source,
-                                lambda error: self.selected(state, request, error))
+                                lambda error: self.selected(state, goal, error))
 
-    def selected(self, state, request, error):
+    def selected(self, state, goal, error):
         if not self.active:
             return
         if error is not None or self.reason:
@@ -54,7 +54,7 @@ class ChildOperation:
                 if self.active:
                     self.on_feedback(getattr(message.feedback, 'phase', state.source))
 
-            state.send_goal(request, feedback, self.accepted)
+            state.send_goal(goal, feedback, self.accepted)
         except Exception as error:
             self.node.get_logger().error(f'Cannot send child goal: {error}')
             self.finish(Outcome.FAILED.value)

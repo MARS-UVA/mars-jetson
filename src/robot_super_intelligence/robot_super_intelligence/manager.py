@@ -54,6 +54,9 @@ class StateManager(Node):
             ManageRobot.Goal.DIG: DigOperation(self),
             ManageRobot.Goal.DUMP: DumpOperation(self),
         }
+        self.operations_by_goal_type = {
+            operation.goal_type: operation for operation in self.operations.values()
+        }
         self.machines = dict(MACHINES)
         self.action_server = ActionServer(
             self, ManageRobot, 'manage_robot',
@@ -94,7 +97,7 @@ class StateManager(Node):
             machine = self.machines.get(request.machine_name)
             if machine is None or not machine.valid(request, self.arena_markers):
                 return GoalResponse.REJECT
-        elif state is None or not state.valid(request):
+        elif state is None or not state.valid_request(request):
             return GoalResponse.REJECT
         if not self.control.mux.service_is_ready():
             return GoalResponse.REJECT
@@ -120,15 +123,15 @@ class StateManager(Node):
             completed_cycles=run.completed_cycles,
             elapsed_sec=float(time.monotonic() - run.started)))
 
-    def dispatch(self, run, request, on_complete):
+    def dispatch(self, run, goal, on_complete):
         if self.run is run and not run.finished:
-            run.operation.start(request, on_complete)
+            run.operation.start(goal, on_complete)
 
     def on_accepted(self, goal):
         run = Run(goal)
         self.run = run
         run.operation = ChildOperation(
-            self, self.control, self.operations,
+            self, self.control, self.operations_by_goal_type,
             on_feedback=lambda state: self.feedback(run, state),
             on_failure=self.stop_run,
             on_idle=lambda: self.queue_finish(run),
@@ -154,8 +157,10 @@ class StateManager(Node):
                 self.control.select('', lambda error: self.machine_selected(run, error))
             else:
                 run.starting = False
-                self.control.publish_mode(self.operations[goal.request.operation].mode)
-                self.dispatch(run, goal.request, lambda outcome: self.operation_completed(run, outcome))
+                operation = self.operations[goal.request.operation]
+                self.control.publish_mode(operation.mode)
+                self.dispatch(run, operation.goal_from_request(goal.request),
+                              lambda outcome: self.operation_completed(run, outcome))
         except Exception as error:
             run.starting = False
             self.get_logger().error(f'Cannot start operation: {error}')

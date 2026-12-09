@@ -22,7 +22,7 @@ class DigTraverseDumpMachine(Machine):
 
     @classmethod
     def valid(cls, request, arena_markers=None):
-        return (DigOperation(None).valid(request) and DumpOperation(None).valid(request)
+        return (DigOperation(None).valid_request(request) and DumpOperation(None).valid_request(request)
                 and arena_markers is not None and arena_markers.construction_goal() is not None)
 
     @classmethod

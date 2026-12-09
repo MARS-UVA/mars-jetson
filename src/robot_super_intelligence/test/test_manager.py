@@ -452,7 +452,7 @@ def test_machine_step_uses_the_internal_dispatcher_and_waits_for_cancel(system, 
     clear(s)
     class DigStep(WaitingState):
         def start(self, dispatch, on_complete):
-            dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DIG, time_limit_sec=10.0),
+            dispatch(Dig.Goal(),
                      lambda outcome: on_complete(Outcome.CONSTRUCTION_REACHED
                          if outcome == 'SUCCESS' else Outcome.FAILED))
     state = DigStep()
@@ -484,11 +484,11 @@ def test_machine_can_dispatch_successive_child_operations(system):
                 if outcome != 'SUCCESS':
                     on_complete(Outcome.FAILED)
                     return
-                dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DUMP),
+                dispatch(Dump.Goal(),
                          lambda outcome: on_complete(Outcome.CONSTRUCTION_REACHED
                              if outcome == 'SUCCESS' else Outcome.FAILED))
 
-            dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DIG), dug)
+            dispatch(Dig.Goal(), dug)
 
     with patch('robot_super_intelligence.manager.MachineRunner', runner_factory(DigThenDump())):
         goal = s.send('run_start')
@@ -814,7 +814,7 @@ class LeaseState(BaseState):
 
             self.io.timer(0.02, tick)
             if self.dispatch_while_held:
-                dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DIG),
+                dispatch(Dig.Goal(),
                          lambda outcome: setattr(self, 'dispatch_outcome', outcome))
 
         self.io.acquire_outputs(ready)

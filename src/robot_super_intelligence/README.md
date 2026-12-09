@@ -17,7 +17,8 @@ routing, and action supervision. Startup uses the manager and standard muxes:
 - `control_routing.py` owns mux selection, locks, stop heartbeat, mode publishing,
   and E-stop/teleop services. All three classes share the existing manager node.
 - `operations.py` owns the typed navigation, dig, and dump ROS action clients,
-  request validation, and goal construction. Machine states dispatch these operations.
+  goal validation, and the translation of standalone `/manage_robot` requests
+  into worker goals. Machine states submit the worker goals directly.
 - Standard `twist_mux` selects drive commands by priority and lock settings.
   Standard `topic_tools mux` selects the arm/drum input through its service.
 
@@ -84,10 +85,31 @@ is replaced by `/manage_robot` with `operation: 3, machine_name: full_auto`.
 
 Each class in `states/` declares allowed `Outcome` values. `enter()` resets data
 for each visit; `start(dispatch, on_complete)` calls `on_complete(outcome)` when
-finished and returns immediately. States are reused across cycles. Use
-`dispatch(ManageRobot.Goal(...), on_result)` for child operations and map the
-result string to the state's outcome in `on_result`. Do not block, poll, or call `/manage_robot` recursively. `cancel()` cleans
-up local work; the manager cancels and waits for the dispatched child.
+finished and returns immediately. States are reused across cycles. Call
+`dispatch(goal, on_result)` with the worker's ROS goal, such as
+`NavigateToPose.Goal(pose=target)`, `Dig.Goal(index=routine)`, or
+`Dump.Goal(index=routine)`. Map the result string to the state's outcome in
+`on_result`. For example, `TraverseToStart` and `TraverseToCenterBerm` send
+different poses to the same Nav2 action and report distinct mission outcomes.
+`cancel()` cleans up local work. The manager cancels and waits for the
+dispatched child.
+
+To check typed dispatch and the manager handoff, run from the workspace root
+in the ROS 2 Jazzy dev container. Use a separate ROS domain for the mock graph:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source install/local_setup.bash
+ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+  PYTHONPATH="$PWD/src/robot_super_intelligence:$PYTHONPATH" pytest -q \
+  src/robot_super_intelligence/test/test_states.py \
+  src/robot_super_intelligence/test/test_navigation_results.py \
+  src/robot_super_intelligence/test/test_bruno_early_dump.py \
+  src/robot_super_intelligence/test/test_manager.py
+```
+
+These tests use mock child action servers and exercise goal validation,
+completion, cancellation, and mux handoff without starting Gazebo or hardware.
 
 For a new state, subclass `State` in `states/state.py`, export it from
 `states/__init__.py`, and add it to the machine's `state_types` and explicit
