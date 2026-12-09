@@ -47,13 +47,17 @@ explicit transitions, initial/end states, and successful ending outcomes:
   Goals are rejected until valid geometry is received. Deletion, expiry, or invalid
   geometry before traversal fails the run. A navigation goal already underway
   keeps its target. Finishes with `DUMP_SUCCESS`; failures and deadlines abort.
+  This mission defines its named steps, goal builders, and transitions together
+  in [`machines/dig_traverse_dump.py`](robot_super_intelligence/machines/dig_traverse_dump.py).
+  Each step dispatches one action. An unsuccessful action or missing destination
+  reports `FAILED` and ends the run.
 
 Standalone dig/dump operations and machines containing them accept `routine_index`
 `0` (Bruno), `1` (frontloader), or `2` (ground drum). Machines pass the same index
 to both dig and dump; unsupported indices are rejected before execution.
 
-These reuse the classes under `states/` and run in the robot's FULL_AUTO control
-mode. No extra node or action server is needed for a new machine. RunStart and
+These missions run in the robot's FULL_AUTO control mode. A new mission using
+existing operations can run with the existing action servers. RunStart and
 DigTraverseDump receive their construction destination from arena markers.
 FullAuto goals are rejected before execution because the current interface has no
 excavation-destination source. Its graph remains available for development and tests.
@@ -111,7 +115,10 @@ ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
 These tests use mock child action servers and exercise goal validation,
 completion, cancellation, and mux handoff without starting Gazebo or hardware.
 
-For a new state, subclass `State` in `states/state.py`, export it from
+Use an `ActionStep` when the state just needs to build an action goal and report
+an outcome. See DigTraverseDump for a mission that runs through the existing
+dispatcher without a `StateIO` scope. Other machines use the class-based
+states under `states/`. To add one, subclass `State`, export it from
 `states/__init__.py`, and add it to the machine's `state_types` and explicit
 `transitions`. `start()` is abstract: incomplete states cannot be instantiated.
 Require configuration in the constructor rather than accepting missing arguments.

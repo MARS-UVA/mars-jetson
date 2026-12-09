@@ -38,6 +38,7 @@ the standalone navigation launch starts no GUI.
 | `config/controller.yaml` | Controller server, progress checker, goal checker |
 | `config/controller_mppi.yaml` | MPPI `FollowPath` plugin only (`controller:=mppi`) |
 | `config/controller_rpp.yaml` | Regulated Pure Pursuit `FollowPath` plugin only (`controller:=rpp`, default) |
+| `config/controller_rpp_rotate.yaml` | Rotation Shim overlay for RPP (`controller:=rpp_rotate`) |
 | `config/controller_pnt.yaml` | Point-and-turn `FollowPath` plugin only (`controller:=pnt`); see `src/point_and_turn_controller` |
 | `config/global_costmap.yaml` | RTAB-Map static layer and global inflation |
 | `config/local_costmap.yaml` | Local voxel/inflation layers and simulation LiDAR filter |
@@ -56,10 +57,11 @@ costmaps' nested ROS node namespaces when editing these files.
 Launch arguments:
 
 - `config_dir`: directory holding the YAML files in the table above; defaults
-  to this package's installed `config` directory. Of the
-  `controller_<name>.yaml` files, only the selected one has to exist.
-- `controller`: `rpp` (default), `mppi` or `pnt`. Loads `controller_<name>.yaml`
-  on top of `controller.yaml`; any other value is rejected. `pnt` rotates in
+  to this package's installed `config` directory. `rpp_rotate` needs both the
+  RPP file and its Rotation Shim overlay.
+- `controller`: `rpp` (default), `rpp_rotate`, `mppi` or `pnt`.
+  `rpp_rotate` adds heading alignment at path entry and at the goal, while
+  RPP still tracks reverse segments. `pnt` rotates in
   place to face each path corner and then drives straight to it, so it never
   curves through a turn; it also turns to the goal heading and backs up the
   planner's reverse segments. The plugin is always named
@@ -114,6 +116,19 @@ The startup launch forwards `arena_name` to navigation. Omitting it disables
 markers; supplying it without `enable_nav2:=true` does not start the node.
 Both RViz configurations include an Arena regions display. Navigation RViz uses
 fixed frame `map`; the regular view keeps its existing fixed frame.
+
+## Test final heading alignment
+
+To test final heading alignment in Gazebo, launch from the workspace root
+in the Jazzy dev container with the dependencies in `package.xml` installed.
+
+```bash
+./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true controller:=rpp_rotate
+```
+
+In navigation mode, send an RViz goal in open space with a heading different
+from the approach direction. Once within the goal's XY tolerance, expect the
+rover to turn in place and report success after it reaches the requested yaw.
 
 ## Known limitations
 

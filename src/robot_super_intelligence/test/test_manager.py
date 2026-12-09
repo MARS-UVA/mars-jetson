@@ -625,6 +625,8 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
         ManageRobot.Goal.DIG, ManageRobot.Goal.NAVIGATE, ManageRobot.Goal.DUMP)]
     s.until(lambda: dig.goal is not None)
     assert not nav.requested and not dump.requested
+    assert s.manager.run.io is None
+    assert s.manager.run.state == 'Excavate'
     assert dig.request.index == routine_index
     # Read the latest published geometry after digging, not at parent acceptance.
     s.construction.pose.position.x = marker_shift
@@ -634,6 +636,7 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
     dig.finish()
     s.until(lambda: nav.goal is not None)
     assert not dump.requested
+    assert s.manager.run.state == 'TraverseToConstruction'
     assert nav.request.pose.header.frame_id == 'map'
     assert nav.request.pose.pose.position.x == pytest.approx(5.38 + marker_shift)
     assert nav.request.pose.pose.position.y == 1.5
@@ -641,6 +644,7 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
     assert nav.request.pose.pose.orientation.w == pytest.approx(2**-0.5)
     nav.finish()
     s.until(lambda: dump.goal is not None)
+    assert s.manager.run.state == 'DumpMaterial'
     assert dump.request.index == routine_index
     dump.finish()
     response = result(s, goal)

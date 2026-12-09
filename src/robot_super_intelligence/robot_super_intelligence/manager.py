@@ -115,7 +115,7 @@ class StateManager(Node):
             run.state = state
         if run.runner is not None:
             machine = run.runner.machine
-            run.state = machine.current.__name__
+            run.state = machine.state_name
             run.latest_outcome = machine.latest_outcome
             run.completed_cycles = machine.completed_cycles
         run.goal.publish_feedback(ManageRobot.Feedback(
@@ -179,13 +179,14 @@ class StateManager(Node):
                 self.control.publish_mode(RobotState.FULL_AUTO)
                 machine = self.machines[run.goal.request.machine_name].from_goal(
                     run.goal.request, arena_markers=self.arena_markers)
-                run.io = StateIO(
-                    self, self.control,
-                    child_busy=lambda: run.operation.active,
-                    is_stopping=lambda: bool(run.reason) or run.finished,
-                    on_idle=lambda: self.queue_finish(run),
-                    on_error=lambda error: self.stop_run(Outcome.FAILED.value))
-                machine.bind(run.io)
+                if machine.uses_state_io:
+                    run.io = StateIO(
+                        self, self.control,
+                        child_busy=lambda: run.operation.active,
+                        is_stopping=lambda: bool(run.reason) or run.finished,
+                        on_idle=lambda: self.queue_finish(run),
+                        on_error=lambda error: self.stop_run(Outcome.FAILED.value))
+                    machine.bind(run.io)
                 run.runner = MachineRunner(
                     self, machine,
                     lambda step, done: self.dispatch(run, step, done),

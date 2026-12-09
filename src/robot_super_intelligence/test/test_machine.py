@@ -1,5 +1,7 @@
 """Transition, deadline, and cleanup behavior without ROS dependencies."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from robot_super_intelligence.machine import Machine
@@ -161,21 +163,20 @@ def test_engine_supports_a_different_initial_state():
 
 
 def test_dig_traverse_dump_has_explicit_transitions_for_every_state_outcome():
-    machine = DigTraverseDumpMachine(10, states={
-        Excavate: Excavate(0), TraverseToConstruction: TraverseToConstruction(lambda: None),
-        DumpMaterial: DumpMaterial(0), RunEnd: RunEnd(),
-    })
-    assert machine.current is Excavate
-    for state in (Excavate, TraverseToConstruction, DumpMaterial):
+    machine = DigTraverseDumpMachine.from_goal(
+        SimpleNamespace(time_limit_sec=10, routine_index=0),
+        SimpleNamespace(construction_goal=lambda: None))
+    assert machine.state_name == 'Excavate'
+    for state in ('Excavate', 'TraverseToConstruction', 'DumpMaterial'):
         for outcome in machine.states[state].outcomes:
             assert (state, outcome) in machine.transitions
     for outcome, expected in [
-        (Outcome.EXCAVATE_SUCCESS, TraverseToConstruction),
-        (Outcome.CONSTRUCTION_REACHED, DumpMaterial),
-        (Outcome.DUMP_SUCCESS, RunEnd),
+        (Outcome.EXCAVATE_SUCCESS, 'TraverseToConstruction'),
+        (Outcome.CONSTRUCTION_REACHED, 'DumpMaterial'),
+        (Outcome.DUMP_SUCCESS, 'RunEnd'),
     ]:
         machine.advance(outcome)
-        assert machine.current is expected
+        assert machine.state_name == expected
     machine.advance(Outcome.RUN_END)
     assert machine.done
     assert machine.result is Outcome.DUMP_SUCCESS

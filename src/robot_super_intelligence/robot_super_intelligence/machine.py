@@ -10,6 +10,7 @@ class Machine:
     """Execute the states and transitions supplied by a concrete machine."""
 
     success_outcomes = frozenset()
+    uses_state_io = True
 
     @classmethod
     def valid(cls, request, arena_markers=None):
@@ -43,11 +44,15 @@ class Machine:
         return self.states[self.current]
 
     @property
+    def state_name(self):
+        return getattr(self.current, '__name__', self.current)
+
+    @property
     def elapsed(self):
         return max(0.0, self.clock() - self.started)
 
     def end(self, outcome):
-        if self.done or self.current is self.end_state:
+        if self.done or self.current == self.end_state:
             return
         try:
             self.state.cancel()
@@ -62,9 +67,9 @@ class Machine:
         if self.done:
             return
         if outcome not in self.state.outcomes:
-            raise ValueError(f'{self.current.__name__} returned undeclared outcome: {outcome}')
+            raise ValueError(f'{self.state_name} returned undeclared outcome: {outcome}')
         self.latest_outcome = outcome.value
-        if self.current is self.end_state:
+        if self.current == self.end_state:
             if outcome is not Outcome.RUN_END:
                 self.result = Outcome.FAILED
             elif self.result is None:
@@ -72,7 +77,7 @@ class Machine:
             self.done = True
             return
         target = self.transitions[self.current, outcome]
-        if target is self.end_state:
+        if target == self.end_state:
             if outcome not in self.success_outcomes:
                 self.end(outcome)
                 return
