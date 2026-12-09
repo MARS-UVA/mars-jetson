@@ -3,7 +3,7 @@
 from autonomy_msgs.action import Dump
 from robot_control_msgs.msg import ArmControlMode
 
-from digdump_actions.server import Command, RoutineServer, run
+from robot_actions.server import Command, RoutineServer, run
 
 
 DEFAULTS = {'dump_speed': 1.0, 'drive_speed': 0.25, 'dump_time': 6.0, 'move_time': 6.0}

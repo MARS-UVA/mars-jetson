@@ -15,7 +15,10 @@ setup(
     maintainer_email='ericzn248@gmail.com',
     description='ROS 2 action servers for robot-specific operations.',
     license='Apache-2.0',
+    tests_require=['pytest'],
     entry_points={'console_scripts': [
+        'dig_node = robot_actions.dig:main',
+        'dump_node = robot_actions.dump:main',
         'raise_arms = robot_actions.raise_arms:main',
     ]},
 )

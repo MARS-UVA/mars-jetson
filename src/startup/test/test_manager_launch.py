@@ -18,8 +18,8 @@ def test_robot_launch_uses_manager_and_shared_command_mux():
     assert ('robot_super_intelligence', 'state_manager') in executables
     assert ('twist_mux', 'twist_mux') in executables
     assert ('topic_tools', 'mux') in executables
-    assert ('digdump_actions', 'dig_node') in executables
-    assert ('digdump_actions', 'dump_node') in executables
+    assert ('robot_actions', 'dig_node') in executables
+    assert ('robot_actions', 'dump_node') in executables
     assert not any(package == 'robot_state_controller'
                    or executable in ('command_mux', 'command_watchdog')
                    for package, executable in executables)
