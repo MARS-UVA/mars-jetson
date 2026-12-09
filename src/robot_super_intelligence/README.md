@@ -243,8 +243,9 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation
 
 ## Run
 
-`one_cycle` follows DigTraverseDump, then navigates to the `Excavation approach`
-arena marker and finishes with `EXCAVATION_REACHED`. NASA's approach is at
+`one_cycle` defines its own action graph for digging, navigating to construction,
+dumping, and returning to the `Excavation approach` arena marker. It finishes with
+`EXCAVATION_REACHED`. NASA's approach is at
 `(2.5, 3.875)` in `map`, on the excavation/obstacle border halfway between the
 top wall and the pillar's upper face, facing into excavation (-X). Both arena
 destinations must be available before acceptance. The return uses the latest
