@@ -20,6 +20,7 @@ setup(
         'dig_node = robot_actions.dig:main',
         'dump_node = robot_actions.dump:main',
         'raise_arms = robot_actions.raise_arms:main',
+        'empty_drums = robot_actions.empty_drums:main',
         'spin = robot_actions.spin:main',
     ]},
 )

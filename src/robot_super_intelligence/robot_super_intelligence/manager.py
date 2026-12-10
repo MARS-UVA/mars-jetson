@@ -15,7 +15,10 @@ from robot_control_msgs.msg import RobotState
 from .arena_markers import ArenaMarkers
 from .child_operation import ChildOperation
 from .control_routing import ControlRouting
-from .operations import DigOperation, DumpOperation, NavigationOperation, RaiseArmsOperation, SpinOperation
+from .operations import (
+    DigOperation, DumpOperation, EmptyDrumsOperation, NavigationOperation,
+    RaiseArmsOperation, SpinOperation,
+)
 from .machine_runner import MachineRunner
 from .machines import MACHINES
 from .outcomes import Outcome
@@ -60,6 +63,7 @@ class StateManager(Node):
         }
         self.operations_by_goal_type[SpinOperation.goal_type] = SpinOperation(self)
         self.operations_by_goal_type[RaiseArmsOperation.goal_type] = RaiseArmsOperation(self)
+        self.operations_by_goal_type[EmptyDrumsOperation.goal_type] = EmptyDrumsOperation(self)
         self.machines = dict(MACHINES)
         self.action_server = ActionServer(
             self, ManageRobot, 'manage_robot',

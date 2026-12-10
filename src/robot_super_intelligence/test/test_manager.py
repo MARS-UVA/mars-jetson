@@ -21,7 +21,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
-from robot_action_interfaces.action import RaiseArms, Spin
+from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
 from std_msgs.msg import Float64MultiArray, String
 from std_srvs.srv import SetBool
@@ -93,7 +93,8 @@ def system(request):
                 ManageRobot.Goal.DUMP: Routine('dump', Dump),
                 ManageRobot.Goal.NAVIGATE: Routine('navigate_to_pose', NavigateToPose),
                 'spin': Routine('robot_spin', Spin),
-                'raise_arms': Routine('raise_arms', RaiseArms)}
+                'raise_arms': Routine('raise_arms', RaiseArms),
+                'empty_drums': Routine('empty_drums', EmptyDrums)}
     nodes = [manager, client_node, *routines.values()]
     for node in nodes:
         executor.add_node(node)
@@ -1071,10 +1072,22 @@ def register_early_dump_machine(s, state):
 DUMPING = [0.0, 0.0, -1.0, -1.0]
 
 
+def wait_for_dump_command(s, publisher):
+    def forwarded():
+        if s.arms and list(s.arms[-1].data) == DUMPING:
+            return True
+        publisher.publish(Float64MultiArray(data=DUMPING))
+        return False
+
+    s.until(lambda: publisher.get_subscription_count() > 0)
+    s.until(forwarded)
+
+
 def test_early_dump_spin_handoff_end_to_end(system):
     s = system
     clear(s)
     arm_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/raise_arms', 10)
+    drum_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/empty_drums', 10)
     publish_early_dump_odometry(s)
     register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=3.0))
     spin = s.routines['spin']
@@ -1100,8 +1113,14 @@ def test_early_dump_spin_handoff_end_to_end(system):
     assert spin.request.angle == pytest.approx(math.pi / 2)
     assert not any(list(a.data) == DUMPING for a in s.arms)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))
+    empty_drums = s.routines['empty_drums']
+    s.until(lambda: empty_drums.goal is not None)
+    assert empty_drums.request.front_drum and empty_drums.request.back_drum
+    assert empty_drums.request.duration_sec == 3.0
+    wait_for_dump_command(s, drum_pub)
+    assert spin.goal is first
+    empty_drums.finish()
     s.until(lambda: spin.goal is not first, timeout=10)
-    assert any(list(a.data) == DUMPING for a in s.arms)
     assert spin.request.index == Spin.Goal.ABSOLUTE
     assert spin.request.angle == 0.0
     spin.finish(result=Spin.Result(turned_angle=-1.61, outcome='SUCCEEDED'))
@@ -1134,6 +1153,7 @@ def test_early_dump_spin_stall_is_possibly_beached(system):
 def test_estop_while_dumping_stops_the_drums(system):
     s = system
     clear(s)
+    drum_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/empty_drums', 10)
     publish_early_dump_odometry(s)
     register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=5.0))
     spin = s.routines['spin']
@@ -1145,8 +1165,13 @@ def test_estop_while_dumping_stops_the_drums(system):
     raise_arms.finish()
     s.until(lambda: spin.goal is not None, timeout=10)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))
-    s.until(lambda: s.arms and list(s.arms[-1].data) == DUMPING)
+    empty_drums = s.routines['empty_drums']
+    s.until(lambda: empty_drums.goal is not None)
+    wait_for_dump_command(s, drum_pub)
     assert s.call(s.estop, True).success
+    s.until(lambda: empty_drums.goal.is_cancel_requested)
+    s.until(lambda: s.arms and list(s.arms[-1].data) == [0.0] * 4)
+    empty_drums.finish(canceled=True)
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_ABORTED
     assert response.result.outcome == 'ESTOP'

@@ -7,6 +7,7 @@ This package hosts ROS 2 action servers for robot-specific operations.
 | `/dig` | `autonomy_msgs/action/Dig` | `dig_node` |
 | `/dump` | `autonomy_msgs/action/Dump` | `dump_node` |
 | `/raise_arms` | `robot_action_interfaces/action/RaiseArms` | `raise_arms` |
+| `/empty_drums` | `robot_action_interfaces/action/EmptyDrums` | `empty_drums` |
 | `/robot_spin` | `robot_action_interfaces/action/Spin` | `spin` |
 
 Normal robot startup launches Dig and Dump. The servers use `rclpy` to run
@@ -82,3 +83,14 @@ timeout, and feedback loss all end with zero commands.
 To test through the manager in Gazebo, run the
 [early-dump mission](../robot_super_intelligence/README.md#brunoearlydump).
 Expect the arms to reach the target before the first turn.
+
+## EmptyDrums
+
+`/empty_drums` currently accepts Bruno (`index: 0`). Select the front drum,
+back drum, or both. The worker runs them in the emptying direction for the
+requested duration and publishes zero commands on completion or cancellation.
+The manager selects `/arm_drum_control/empty_drums`. The worker commands
+zero arm and drive velocity.
+
+Run the [Gazebo early-dump mission](../robot_super_intelligence/README.md#brunoearlydump)
+to verify that both drums run for four seconds between the two turns.

@@ -9,14 +9,14 @@ drums, during one of the first few cycles of a run. In order, the state:
 4. stops the drums;
 5. rotates back to the heading it started with.
 
-The state leases the drum outputs between supervised actions.
+All motion is dispatched through supervised actions.
 """
 
 import math
 
 from nav_msgs.msg import Odometry
 from rclpy.qos import qos_profile_sensor_data
-from robot_action_interfaces.action import RaiseArms, Spin
+from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 
 from .state import State
 from ..outcomes import Outcome
@@ -27,7 +27,7 @@ from ..outcomes import Outcome
 # the height BrunoDig already raises to.
 DUMP_ARM_TARGET = 0.6
 
-DRUMS = {'front': (1.0, 0.0), 'back': (0.0, 1.0), 'both': (1.0, 1.0)}
+DRUMS = {'front': (True, False), 'back': (False, True), 'both': (True, True)}
 
 
 class BrunoEarlyDump(State):
@@ -42,7 +42,9 @@ class BrunoEarlyDump(State):
             raise ValueError(f'drums must be one of {tuple(DRUMS)}')
         if not 3.0 <= dump_time_sec <= 5.0:
             raise ValueError('dump_time_sec must be between 3 and 5 seconds')
-        positive = dict(drum_speed=drum_speed, feedback_timeout_sec=feedback_timeout_sec,
+        if not 0.0 < drum_speed <= 1.0:
+            raise ValueError('drum_speed must be in (0, 1]')
+        positive = dict(feedback_timeout_sec=feedback_timeout_sec,
                         control_period_sec=control_period_sec,
                         startup_timeout_sec=startup_timeout_sec)
         for name, value in positive.items():
@@ -70,14 +72,12 @@ class BrunoEarlyDump(State):
     def enter(self):
         self.on_complete = None
         self.dispatch = None
-        self.lease = None
         self.loop = None
         self.start_yaw = None
         self.finished = False
 
     def cancel(self):
-        # The manager revokes the lease and cancels any active action; this
-        # only stops late callbacks from starting the next step.
+        # The manager cancels the action. Ignore any late callback.
         self.finished = True
 
     # Sequence.
@@ -104,7 +104,7 @@ class BrunoEarlyDump(State):
         self.steps = [
             self.raise_arms,
             self.turn_sideways,
-            self.spin_drums,
+            self.empty_drums,
             lambda done: self.rotate(self.start_yaw, done),
         ]
         self.next_step()
@@ -124,11 +124,7 @@ class BrunoEarlyDump(State):
             return
         self.finished = True
         self.stop_loop()
-        lease, self.lease = self.lease, None
-        if lease is not None and lease.active:
-            lease.release(lambda: self.on_complete(outcome))
-        else:
-            self.on_complete(outcome)
+        self.on_complete(outcome)
 
     # Steps.
 
@@ -136,23 +132,11 @@ class BrunoEarlyDump(State):
         goal = RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, target_position=self.arm_target)
         self.dispatch(goal, lambda outcome: done(None if outcome == 'SUCCESS' else Outcome.FAILED))
 
-    def spin_drums(self, done):
-        def work(lease):
-            started = self.io.now()
-
-            def tick():
-                if self.io.now() - started >= self.dump_time_sec:
-                    lease.arm()  # End drum rotation.
-                    self.end_loop(done)
-                else:
-                    # Negative drum speed dumps, as in the Dump action's routines.
-                    lease.arm(front_drum=-self.drum_speed * self.front_drum,
-                              back_drum=-self.drum_speed * self.back_drum)
-                    lease.drive()
-
-            self.run_loop(tick)
-
-        self.with_lease(work, done)
+    def empty_drums(self, done):
+        goal = EmptyDrums.Goal(
+            index=EmptyDrums.Goal.BRUNO_INDEX, front_drum=self.front_drum, back_drum=self.back_drum,
+            duration_sec=self.dump_time_sec, speed=self.drum_speed)
+        self.dispatch(goal, lambda outcome: done(None if outcome == 'SUCCESS' else Outcome.FAILED))
 
     def turn_sideways(self, done):
         odom = self.fresh(self.odom)
@@ -182,37 +166,12 @@ class BrunoEarlyDump(State):
             self.io.logger.warn(f'BrunoEarlyDump rotation failed: {reason}')
             done(Outcome.POSSIBLY_BEACHED if reason in ('STALLED', 'TIMED_OUT') else Outcome.FAILED)
 
-        self.without_lease(lambda: self.dispatch(
-            Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=angle), turned, include_result=True))
+        self.dispatch(Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=angle), turned, include_result=True)
 
     # Helpers.
 
     def fresh(self, latest):
         return latest.value if latest.age() <= self.feedback_timeout_sec else None
-
-    def with_lease(self, work, done):
-        if self.lease is not None and self.lease.active:
-            work(self.lease)
-            return
-
-        def ready(lease, error):
-            if self.finished:
-                return
-            if error is not None:
-                self.io.logger.error(f'BrunoEarlyDump cannot lease the outputs: {error}')
-                done(Outcome.FAILED)
-                return
-            self.lease = lease
-            work(lease)
-
-        self.io.acquire_outputs(ready)
-
-    def without_lease(self, then):
-        lease, self.lease = self.lease, None
-        if lease is not None and lease.active:
-            lease.release(lambda: None if self.finished else then())
-        else:
-            then()
 
     def run_loop(self, tick):
         self.loop = self.io.timer(self.control_period_sec, tick)
@@ -222,7 +181,3 @@ class BrunoEarlyDump(State):
         if self.loop is not None:
             self.loop.cancel()
             self.loop = None
-
-    def end_loop(self, done, outcome=None):
-        self.stop_loop()
-        done(outcome)

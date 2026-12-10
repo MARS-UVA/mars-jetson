@@ -35,7 +35,7 @@ class ControlRouting:
         self.arm_stop_topic = node.declare_parameter('arm_stop_topic', 'arm_drum_control/stop').value
         self.arm_topics = {source: node.declare_parameter(
             f'arm_topics.{source}', f'arm_drum_control/{source}').value
-            for source in ('teleop', 'dig', 'dump', 'state', 'raise_arms')}
+            for source in ('teleop', 'dig', 'dump', 'state', 'raise_arms', 'empty_drums')}
         stop_topic = node.declare_parameter('stop_velocity_topic', 'cmd_vel/stop').value
         self.stop_velocity_pub = node.create_publisher(Twist, stop_topic, 1)
         self.stop_arm_pub = node.create_publisher(Float64MultiArray, self.arm_stop_topic, 1)

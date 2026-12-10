@@ -217,8 +217,8 @@ Starting at the berm centre facing the wall with full drums, it raises both
 arms to `DUMP_ARM_TARGET` through the supervised `RaiseArms` action, turns `turn_angle`
 (+90 degrees by default), spins the drums in the dump direction for
 `dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
-heading. The drums still use a StateIO lease, which the state releases before
-the return turn. Both turns use the supervised
+heading. The supervised `EmptyDrums` action runs the selected drums without
+commanding translation and stops them before the return turn. Both turns use the supervised
 `robot_action_interfaces/action/Spin` action with an absolute odometry yaw.
 The first goal offsets the yaw measured just before the turn. The return
 goal uses that saved yaw.

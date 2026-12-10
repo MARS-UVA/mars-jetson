@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from nav_msgs.msg import Odometry
-from robot_action_interfaces.action import RaiseArms, Spin
+from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 
 from robot_super_intelligence.machines import EarlyDumpTestMachine, MACHINES
 from robot_super_intelligence.outcomes import Outcome
@@ -49,28 +49,24 @@ def turn_request(run):
     return goal, complete
 
 
-def drums(io):
-    return [command for command in io.arm_commands if command[2] or command[3]]
-
-
 @pytest.mark.parametrize('angle, measured', [(math.pi / 2, 1.61), (-math.pi / 2, -1.61)])
-def test_early_dump_releases_outputs_for_both_turns_and_returns_to_start_yaw(angle, measured):
+def test_early_dump_dispatches_empty_drums_between_absolute_turns(angle, measured):
     yaw = math.radians(135)
     run = start(yaw=yaw, turn_angle=angle, drums='front')
     goal, complete = begin_turn(run)
     assert goal.angle == pytest.approx(math.remainder(yaw + angle, math.tau))
     assert run.io.arm_commands == []
-    assert drums(run.io) == []
 
     complete('SUCCESS', Spin.Result(success=True, turned_angle=measured, outcome='SUCCEEDED'))
-    run.io.grant()
-    run.io.advance(run.state.dump_time_sec + 0.1)
-    assert set(drums(run.io)) == {(0.0, 0.0, -1.0, 0.0)}
+    goal, complete = run.dispatch.call_args.args
+    assert goal == EmptyDrums.Goal(index=EmptyDrums.Goal.BRUNO_INDEX, front_drum=True,
+                                  duration_sec=4.0, speed=1.0)
+    assert not run.io.lease_busy
+    complete('SUCCESS')
 
     goal, complete = turn_request(run)
     assert goal.angle == pytest.approx(yaw)
-    assert run.io.releases == 1
-    assert run.io.arm_commands[-1] == (0.0,) * 4
+    assert run.io.arm_commands == []
     complete('SUCCESS', Spin.Result(success=True, turned_angle=-measured, outcome='SUCCEEDED'))
     assert run.outcomes == [Outcome.EARLY_DUMP_SUCCESS]
 
@@ -85,7 +81,7 @@ def test_failed_turn_never_starts_the_drums(reason, expected):
     _, complete = begin_turn(run)
     complete('CHILD_FAILED', Spin.Result(outcome=reason))
     assert run.outcomes == [expected]
-    assert drums(run.io) == []
+    assert run.dispatch.call_count == 2
     assert run.io.pending_acquire is None
 
 
@@ -96,7 +92,6 @@ def test_missing_fresh_yaw_before_turn_fails():
     complete('SUCCESS')
     assert run.outcomes == [Outcome.FAILED]
     assert run.dispatch.call_count == 1
-    assert drums(run.io) == []
 
 
 def test_missing_odometry_at_start_fails_without_moving():
@@ -117,12 +112,15 @@ def test_raise_arms_failure_ends_before_the_turn():
     assert run.dispatch.call_count == 1
 
 
-def test_refused_lease_fails():
+def test_empty_drums_failure_ends_before_return_turn():
     run = start()
     _, complete = begin_turn(run)
     complete('SUCCESS', Spin.Result(success=True))
-    run.io.deny(RuntimeError('A dispatched operation owns the outputs'))
+    goal, complete = run.dispatch.call_args.args
+    assert isinstance(goal, EmptyDrums.Goal)
+    complete('CHILD_FAILED')
     assert run.outcomes == [Outcome.FAILED]
+    assert run.dispatch.call_count == 3
 
 
 def test_late_spin_result_after_cancel_starts_nothing():
@@ -131,7 +129,7 @@ def test_late_spin_result_after_cancel_starts_nothing():
     run.state.cancel()
     complete('SUCCESS', Spin.Result(success=True, turned_angle=1.61, outcome='SUCCEEDED'))
     assert run.io.pending_acquire is None
-    assert drums(run.io) == []
+    assert run.dispatch.call_count == 2
     assert run.outcomes == []
 
 
