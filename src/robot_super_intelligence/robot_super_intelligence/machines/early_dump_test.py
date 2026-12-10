@@ -1,8 +1,4 @@
-"""Test machines: drive to the centre of the berm, then run BrunoEarlyDump.
-
-``early_dump_test`` rotates with Nav2 goals; ``early_dump_test_direct``
-rotates by commanding the wheels directly through the state's output lease.
-"""
+"""Drive to the centre of the berm, then run BrunoEarlyDump in Gazebo."""
 
 from ..machine import Machine
 from ..outcomes import Outcome
@@ -11,7 +7,6 @@ from .start_berm_test import BERM_STANDOFF
 
 
 class EarlyDumpTestMachine(Machine):
-    rotation_mode = 'nav'
     state_types = (TraverseToCenterBerm, BrunoEarlyDump, RunEnd)
     initial_state = TraverseToCenterBerm
     end_state = RunEnd
@@ -32,10 +27,6 @@ class EarlyDumpTestMachine(Machine):
         return cls(request.time_limit_sec, states={
             TraverseToCenterBerm: TraverseToCenterBerm(
                 lambda: arena_markers.berm_goal(BERM_STANDOFF)),
-            BrunoEarlyDump: BrunoEarlyDump(cls.rotation_mode),
+            BrunoEarlyDump: BrunoEarlyDump(),
             RunEnd: RunEnd(),
         })
-
-
-class EarlyDumpDirectTestMachine(EarlyDumpTestMachine):
-    rotation_mode = 'direct'

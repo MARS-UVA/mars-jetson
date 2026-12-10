@@ -20,11 +20,14 @@ Run `python3 -m pytest -q src/robot_actions/test` from a sourced, built Jazzy
 workspace to check the routines and their action lifecycle with mocked ROS
 objects. The tests run without Gazebo or hardware.
 
-The Spin worker reads yaw from `/ground_truth/odom` (`nav_msgs/msg/Odometry`
-by default, configurable through `odom_topic`) and publishes angular velocity
+The Spin worker reads `nav_msgs/msg/Odometry`. Startup selects
+`/ground_truth/odom` in Gazebo and Point-LIO's `/aft_mapped_to_init`
+on other backends. A standalone worker accepts an `odom_topic` parameter.
+It publishes angular velocity
 on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
-outcome and reports the signed angle it measured. Gazebo startup adds the
-worker and its velocity mux input for the supervised `spin_test` mission.
+outcome and reports the signed angle it measured. The shared velocity mux
+includes the Spin input for the supervised `spin_test` missions and
+early-dump turns.
 
 ## Test Spin in Gazebo
 

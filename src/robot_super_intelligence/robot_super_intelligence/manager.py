@@ -1,6 +1,7 @@
 """Public operation action and machine lifecycle for the state-manager node."""
 
 from dataclasses import dataclass, field
+from functools import partial
 import math
 import time
 
@@ -17,7 +18,6 @@ from .control_routing import ControlRouting
 from .operations import DumpOperation, DigOperation, NavigationOperation, SpinOperation
 from .machine_runner import MachineRunner
 from .machines import MACHINES
-from .machines.spin_test import SpinTestClockwiseMachine, SpinTestMachine
 from .outcomes import Outcome
 from .state_io import StateIO
 
@@ -58,12 +58,8 @@ class StateManager(Node):
         self.operations_by_goal_type = {
             operation.goal_type: operation for operation in self.operations.values()
         }
+        self.operations_by_goal_type[SpinOperation.goal_type] = SpinOperation(self)
         self.machines = dict(MACHINES)
-        if self.declare_parameter('enable_spin_test', False).value:
-            spin = SpinOperation(self)
-            self.operations_by_goal_type[spin.goal_type] = spin
-            self.machines['spin_test'] = SpinTestMachine
-            self.machines['spin_test_cw'] = SpinTestClockwiseMachine
         self.action_server = ActionServer(
             self, ManageRobot, 'manage_robot',
             goal_callback=self.on_goal, cancel_callback=self.on_cancel,
@@ -129,9 +125,9 @@ class StateManager(Node):
             completed_cycles=run.completed_cycles,
             elapsed_sec=float(time.monotonic() - run.started)))
 
-    def dispatch(self, run, goal, on_complete):
+    def dispatch(self, run, goal, on_complete, *, include_result=False):
         if self.run is run and not run.finished:
-            run.operation.start(goal, on_complete)
+            run.operation.start(goal, on_complete, include_result=include_result)
 
     def on_accepted(self, goal):
         run = Run(goal)
@@ -195,7 +191,7 @@ class StateManager(Node):
                     machine.bind(run.io)
                 run.runner = MachineRunner(
                     self, machine,
-                    lambda step, done: self.dispatch(run, step, done),
+                    partial(self.dispatch, run),
                     lambda: self.feedback(run), io=run.io)
                 run.runner.start(lambda outcome: self.machine_completed(run, outcome))
             except Exception as error:

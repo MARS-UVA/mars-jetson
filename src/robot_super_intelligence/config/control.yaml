@@ -15,6 +15,10 @@
         topic: cmd_vel/navigation
         timeout: 0.5
         priority: 50
+      spin:
+        topic: cmd_vel/spin
+        timeout: 0.5
+        priority: 50
       dig:
         topic: cmd_vel/dig
         timeout: 0.5

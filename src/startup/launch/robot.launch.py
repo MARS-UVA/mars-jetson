@@ -4,10 +4,10 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, OpaqueFunction
+from launch.actions import IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
+from launch.substitutions import EnvironmentVariable, IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -73,33 +73,25 @@ def generate_launch_description():
     )
     control_config = os.path.join(
         get_package_share_directory('robot_super_intelligence'), 'config', 'control.yaml')
-    is_gazebo = PythonExpression([
-        "'", LaunchConfiguration('robot_backend', default='serial'), "' == 'gazebo'",
-    ])
-
-    def launch_command_mux(context):
-        parameters = [control_config]
-        if IfCondition(is_gazebo).evaluate(context):
-            parameters.append({
-                'topics.spin.topic': 'cmd_vel/spin',
-                'topics.spin.timeout': 0.5,
-                'topics.spin.priority': 50,
-            })
-        return [Node(
-            package='twist_mux',
-            executable='twist_mux',
-            name='command_mux',
-            remappings=[('cmd_vel_out', 'cmd_vel')],
-            parameters=parameters,
-            output='screen',
-            respawn=True,
-        )]
-
+    command_mux = Node(
+        package='twist_mux',
+        executable='twist_mux',
+        name='command_mux',
+        remappings=[('cmd_vel_out', 'cmd_vel')],
+        parameters=[control_config],
+        output='screen',
+        respawn=True,
+    )
+    spin_odom_topic = IfElseSubstitution(
+        PythonExpression(["'", LaunchConfiguration('robot_backend', default='serial'), "' == 'gazebo'"]),
+        if_value='/ground_truth/odom',
+        else_value='/aft_mapped_to_init',
+    )
     spin = Node(
         package='robot_actions',
         executable='spin',
         name='robot_spin',
-        condition=IfCondition(is_gazebo),
+        parameters=[{'odom_topic': ParameterValue(spin_odom_topic, value_type=str)}],
         output='screen',
     )
     with open(control_config, encoding='utf-8') as config_file:
@@ -117,9 +109,8 @@ def generate_launch_description():
         package='robot_super_intelligence',
         executable='state_manager',
         name='robot_super_intelligence',
-        parameters=[control_config, {
-            'enable_spin_test': ParameterValue(is_gazebo, value_type=bool),
-        }],
+        parameters=[control_config],
+        remappings=[('spin/odom', spin_odom_topic)],
         output='screen',
         respawn=True,
     )
@@ -232,7 +223,7 @@ def generate_launch_description():
         dig,
         dump,
         controller,
-        OpaqueFunction(function=launch_command_mux),
+        command_mux,
         spin,
         arm_drum_mux,
         state_manager,

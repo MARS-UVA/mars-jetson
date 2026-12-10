@@ -6,7 +6,6 @@ import runpy
 import pytest
 import yaml
 from launch import LaunchContext
-from launch.actions import OpaqueFunction
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 from launch_ros.actions import Node
 
@@ -19,9 +18,6 @@ def test_robot_launch_uses_manager_and_shared_command_mux(backend):
     context.launch_configurations['robot_backend'] = backend
     nodes = [node for node in description.entities if isinstance(node, Node)
              and (node.condition is None or node.condition.evaluate(context))]
-    for action in description.entities:
-        if isinstance(action, OpaqueFunction):
-            nodes.extend(action.execute(context))
     executables = [(perform_substitutions(context, normalize_to_list_of_substitutions(node.node_package)),
                     perform_substitutions(context, normalize_to_list_of_substitutions(node.node_executable))) for node in nodes]
     assert ('robot_super_intelligence', 'state_manager') in executables
@@ -29,16 +25,21 @@ def test_robot_launch_uses_manager_and_shared_command_mux(backend):
     assert ('topic_tools', 'mux') in executables
     assert ('robot_actions', 'dig_node') in executables
     assert ('robot_actions', 'dump_node') in executables
-    assert (('robot_actions', 'spin') in executables) is (backend == 'gazebo')
+    assert ('robot_actions', 'spin') in executables
+    expected_odom = '/ground_truth/odom' if backend == 'gazebo' else '/aft_mapped_to_init'
+    spin = nodes[executables.index(('robot_actions', 'spin'))]
+    spin._perform_substitutions(context)
+    spin_params = yaml.safe_load(Path(spin._Node__expanded_parameter_arguments[0][0]).read_text())
+    assert next(iter(spin_params.values()))['ros__parameters']['odom_topic'] == expected_odom
+    manager = nodes[executables.index(('robot_super_intelligence', 'state_manager'))]
+    manager._perform_substitutions(context)
+    assert ('spin/odom', expected_odom) in manager.expanded_remapping_rules
     command_mux = next(node for node, executable in zip(nodes, executables)
                        if executable == ('twist_mux', 'twist_mux'))
     command_mux._perform_substitutions(context)
     params = [yaml.safe_load(Path(path).read_text())
               for path, _ in command_mux._Node__expanded_parameter_arguments]
-    has_spin_input = any(
-        node.get('ros__parameters', {}).get('topics.spin.topic') == 'cmd_vel/spin'
-        for parameter_file in params for node in parameter_file.values())
-    assert has_spin_input is (backend == 'gazebo')
+    assert params[0]['/**/command_mux']['ros__parameters']['topics']['spin']['topic'] == 'cmd_vel/spin'
     assert not any(package == 'robot_state_controller'
                    or executable in ('command_mux', 'command_watchdog')
                    for package, executable in executables)

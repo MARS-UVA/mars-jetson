@@ -217,28 +217,22 @@ Starting at the berm centre facing the wall with full drums, it raises both
 arms to `DUMP_ARM_TARGET` using `position` feedback, turns `turn_angle`
 (+90 degrees by default), spins the drums in the dump direction for
 `dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
-heading. Arms and drums are driven directly through a StateIO lease, not the
-Dump action.
-
-`BrunoEarlyDump('nav')` turns with Nav2 goals in the odometry frame;
-`BrunoEarlyDump('direct')` turns through the lease, closing the loop on `odom`
-yaw. In direct mode, less than 5 degrees of progress in 3 s, or more than 15 s,
-counts as a failed turn.
+heading. Arms and drums are driven through a StateIO lease. Before each turn,
+the state releases that lease and dispatches the supervised
+`robot_action_interfaces/action/Spin` action. The return goal negates the
+measured angle from the first Spin result.
 
 - `EARLY_DUMP_SUCCESS`: every step finished.
-- `POSSIBLY_BEACHED`: a turn failed (any Nav2 failure, or a direct-mode stall
-  or timeout).
-- `FAILED`: no odometry within 2 s of starting or lost while turning, no arm
-  feedback, arms too slow to reach the dumping height, or the outputs could not
-  be leased.
+- `POSSIBLY_BEACHED`: the Spin worker stalled or timed out.
+- `FAILED`: missing odometry at startup or during Spin, missing arm feedback,
+  an arm timeout, or unavailable outputs or Spin results.
 
 `DUMP_ARM_TARGET` (0.6) is a placeholder until the dumping height is measured.
-All thresholds are constructor arguments.
+Launch Gazebo with RTAB-Map and Nav2 enabled so the test can navigate to the
+berm. `early_dump_test_direct` remains an alias for the same Gazebo mission.
 
 ```bash
-# Drive to the berm centre, then early-dump (Nav2 turns / direct turns).
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test, time_limit_sec: 120.0}' --feedback
-ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test_direct, time_limit_sec: 120.0}' --feedback
 ```
 
 ## Run
