@@ -94,6 +94,12 @@ def generate_launch_description():
         parameters=[{'odom_topic': ParameterValue(spin_odom_topic, value_type=str)}],
         output='screen',
     )
+    raise_arms = Node(
+        package='robot_actions',
+        executable='raise_arms',
+        output='screen',
+        respawn=True,
+    )
     with open(control_config, encoding='utf-8') as config_file:
         arm_config = yaml.safe_load(config_file)['/**/arm_drum_mux']['ros__parameters']
     arm_drum_mux = Node(
@@ -225,6 +231,7 @@ def generate_launch_description():
         controller,
         command_mux,
         spin,
+        raise_arms,
         arm_drum_mux,
         state_manager,
         gstreamer,

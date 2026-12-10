@@ -6,8 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from nav_msgs.msg import Odometry
-from robot_action_interfaces.action import Spin
-from serial_msgs.msg import Position
+from robot_action_interfaces.action import RaiseArms, Spin
 
 from robot_super_intelligence.machines import EarlyDumpTestMachine, MACHINES
 from robot_super_intelligence.outcomes import Outcome
@@ -18,7 +17,7 @@ from robot_super_intelligence.states import (
 from fake_io import FakeIO
 
 
-def start(*, odom=True, yaw=0.0, arms=0.9, **kwargs):
+def start(*, odom=True, yaw=0.0, **kwargs):
     io = FakeIO()
     state = BrunoEarlyDump(**kwargs)
     io.run_setup([state])
@@ -28,17 +27,16 @@ def start(*, odom=True, yaw=0.0, arms=0.9, **kwargs):
         odometry.pose.pose.orientation.z = math.sin(yaw / 2)
         odometry.pose.pose.orientation.w = math.cos(yaw / 2)
         io.feed('spin/odom', odometry)
-    if arms is not None:
-        io.feed('position', Position(front_actuator_position=arms, back_actuator_position=arms))
     dispatch = Mock()
     outcomes = io.start(state, dispatch)
     return SimpleNamespace(io=io, state=state, dispatch=dispatch, outcomes=outcomes)
 
 
 def begin_turn(run):
-    run.io.grant()
-    run.io.feed('position', Position(front_actuator_position=0.5, back_actuator_position=0.5))
-    run.io.advance(0.1)
+    goal, complete = run.dispatch.call_args.args
+    assert goal == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, target_position=0.6)
+    assert not run.io.lease_busy
+    complete('SUCCESS')
     return turn_request(run)
 
 
@@ -61,7 +59,7 @@ def test_early_dump_releases_outputs_for_both_turns_and_returns_to_start_yaw(ang
     run = start(yaw=yaw, turn_angle=angle, drums='front')
     goal, complete = begin_turn(run)
     assert goal.angle == pytest.approx(math.remainder(yaw + angle, math.tau))
-    assert any(command[0] > 0 for command in run.io.arm_commands)
+    assert run.io.arm_commands == []
     assert drums(run.io) == []
 
     complete('SUCCESS', Spin.Result(success=True, turned_angle=measured, outcome='SUCCEEDED'))
@@ -71,7 +69,7 @@ def test_early_dump_releases_outputs_for_both_turns_and_returns_to_start_yaw(ang
 
     goal, complete = turn_request(run)
     assert goal.angle == pytest.approx(yaw)
-    assert run.io.releases == 2
+    assert run.io.releases == 1
     assert run.io.arm_commands[-1] == (0.0,) * 4
     complete('SUCCESS', Spin.Result(success=True, turned_angle=-measured, outcome='SUCCEEDED'))
     assert run.outcomes == [Outcome.EARLY_DUMP_SUCCESS]
@@ -93,12 +91,11 @@ def test_failed_turn_never_starts_the_drums(reason, expected):
 
 def test_missing_fresh_yaw_before_turn_fails():
     run = start()
-    run.io.grant()
-    run.io.advance(0.5)
-    run.io.feed('position', Position(front_actuator_position=0.5, back_actuator_position=0.5))
-    run.io.advance(0.2)
+    _, complete = run.dispatch.call_args.args
+    run.io.advance(0.7)
+    complete('SUCCESS')
     assert run.outcomes == [Outcome.FAILED]
-    run.dispatch.assert_not_called()
+    assert run.dispatch.call_count == 1
     assert drums(run.io) == []
 
 
@@ -112,16 +109,18 @@ def test_missing_odometry_at_start_fails_without_moving():
     assert run.io.arm_commands == []
 
 
-def test_missing_arm_feedback_fails_without_moving():
-    run = start(arms=None)
-    run.io.grant()
-    run.io.advance(0.7)
+def test_raise_arms_failure_ends_before_the_turn():
+    run = start()
+    _, complete = run.dispatch.call_args.args
+    complete('CHILD_FAILED')
     assert run.outcomes == [Outcome.FAILED]
-    assert all(command == (0.0,) * 4 for command in run.io.arm_commands)
+    assert run.dispatch.call_count == 1
 
 
 def test_refused_lease_fails():
     run = start()
+    _, complete = begin_turn(run)
+    complete('SUCCESS', Spin.Result(success=True))
     run.io.deny(RuntimeError('A dispatched operation owns the outputs'))
     assert run.outcomes == [Outcome.FAILED]
 
@@ -139,7 +138,7 @@ def test_late_spin_result_after_cancel_starts_nothing():
 @pytest.mark.parametrize('kwargs', [
     dict(dump_time_sec=2.9), dict(dump_time_sec=5.1), dict(drums='middle'),
     dict(turn_angle=0.0), dict(turn_angle=math.pi), dict(arm_target=1.5),
-    dict(arm_speed=0.0), dict(startup_timeout_sec=0.0),
+    dict(startup_timeout_sec=0.0),
 ])
 def test_invalid_configuration_is_rejected(kwargs):
     with pytest.raises(ValueError):

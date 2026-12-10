@@ -25,6 +25,7 @@ def test_robot_launch_uses_manager_and_shared_command_mux(backend):
     assert ('topic_tools', 'mux') in executables
     assert ('robot_actions', 'dig_node') in executables
     assert ('robot_actions', 'dump_node') in executables
+    assert ('robot_actions', 'raise_arms') in executables
     assert ('robot_actions', 'spin') in executables
     expected_odom = '/ground_truth/odom' if backend == 'gazebo' else '/aft_mapped_to_init'
     spin = nodes[executables.index(('robot_actions', 'spin'))]

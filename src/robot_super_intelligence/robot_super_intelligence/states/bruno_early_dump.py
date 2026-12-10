@@ -9,15 +9,14 @@ drums, during one of the first few cycles of a run. In order, the state:
 4. stops the drums;
 5. rotates back to the heading it started with.
 
-The state leases the arm and drum outputs between supervised Spin actions.
+The state leases the drum outputs between supervised actions.
 """
 
 import math
 
 from nav_msgs.msg import Odometry
 from rclpy.qos import qos_profile_sensor_data
-from robot_action_interfaces.action import Spin
-from serial_msgs.msg import Position
+from robot_action_interfaces.action import RaiseArms, Spin
 
 from .state import State
 from ..outcomes import Outcome
@@ -35,16 +34,15 @@ class BrunoEarlyDump(State):
     outcomes = frozenset({Outcome.EARLY_DUMP_SUCCESS, Outcome.POSSIBLY_BEACHED, Outcome.FAILED})
 
     def __init__(self, *,
-                 arm_target=DUMP_ARM_TARGET, arm_speed=1.0, arm_timeout_sec=8.0,
+                 arm_target=DUMP_ARM_TARGET,
                  turn_angle=math.pi / 2, drums='both', drum_speed=1.0, dump_time_sec=4.0,
-                 odom_topic='spin/odom', position_topic='position', feedback_timeout_sec=0.5,
+                 odom_topic='spin/odom', feedback_timeout_sec=0.5,
                  control_period_sec=0.1, startup_timeout_sec=2.0):
         if drums not in DRUMS:
             raise ValueError(f'drums must be one of {tuple(DRUMS)}')
         if not 3.0 <= dump_time_sec <= 5.0:
             raise ValueError('dump_time_sec must be between 3 and 5 seconds')
-        positive = dict(arm_speed=arm_speed, arm_timeout_sec=arm_timeout_sec,
-                        drum_speed=drum_speed, feedback_timeout_sec=feedback_timeout_sec,
+        positive = dict(drum_speed=drum_speed, feedback_timeout_sec=feedback_timeout_sec,
                         control_period_sec=control_period_sec,
                         startup_timeout_sec=startup_timeout_sec)
         for name, value in positive.items():
@@ -55,14 +53,11 @@ class BrunoEarlyDump(State):
         if not math.isfinite(turn_angle) or not 0 < abs(turn_angle) < math.pi:
             raise ValueError('turn_angle must be non-zero and less than a half turn')
         self.arm_target = arm_target
-        self.arm_speed = arm_speed
-        self.arm_timeout_sec = arm_timeout_sec
         self.turn_angle = turn_angle
         self.front_drum, self.back_drum = DRUMS[drums]
         self.drum_speed = drum_speed
         self.dump_time_sec = dump_time_sec
         self.odom_topic = odom_topic
-        self.position_topic = position_topic
         self.feedback_timeout_sec = feedback_timeout_sec
         self.control_period_sec = control_period_sec
         self.startup_timeout_sec = startup_timeout_sec
@@ -71,7 +66,6 @@ class BrunoEarlyDump(State):
     def setup(self, io):
         self.io = io
         self.odom = io.subscribe(Odometry, self.odom_topic, qos=qos_profile_sensor_data)
-        self.position = io.subscribe(Position, self.position_topic)
 
     def enter(self):
         self.on_complete = None
@@ -82,7 +76,7 @@ class BrunoEarlyDump(State):
         self.finished = False
 
     def cancel(self):
-        # The manager revokes the lease and cancels any Spin goal; this
+        # The manager revokes the lease and cancels any active action; this
         # only stops late callbacks from starting the next step.
         self.finished = True
 
@@ -139,35 +133,8 @@ class BrunoEarlyDump(State):
     # Steps.
 
     def raise_arms(self, done):
-        def work(lease):
-            started = self.io.now()
-
-            def tick():
-                position = self.fresh(self.position)
-                elapsed = self.io.now() - started
-                if position is None:
-                    lease.arm()
-                    if elapsed > self.feedback_timeout_sec:
-                        self.io.logger.error('BrunoEarlyDump has no arm position feedback')
-                        self.end_loop(done, Outcome.FAILED)
-                    return
-                front = position.front_actuator_position
-                back = position.back_actuator_position
-                if max(front, back) <= self.arm_target:
-                    lease.arm()
-                    self.end_loop(done)
-                elif elapsed > self.arm_timeout_sec:
-                    lease.arm()
-                    self.io.logger.error('BrunoEarlyDump arms did not reach the dumping height')
-                    self.end_loop(done, Outcome.FAILED)
-                else:
-                    lease.arm(front_arm=self.arm_speed if front > self.arm_target else 0.0,
-                              back_arm=self.arm_speed if back > self.arm_target else 0.0)
-                    lease.drive()
-
-            self.run_loop(tick)
-
-        self.with_lease(work, done)
+        goal = RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, target_position=self.arm_target)
+        self.dispatch(goal, lambda outcome: done(None if outcome == 'SUCCESS' else Outcome.FAILED))
 
     def spin_drums(self, done):
         def work(lease):

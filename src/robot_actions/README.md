@@ -70,27 +70,15 @@ To check the stop path, send another goal and call `/robot_state/estop`
 with `{data: true}` while it's turning. Expect the robot to stop and the
 mission to abort with `ESTOP`.
 
-The `raise_arms` stub uses `robot_action_interfaces` for its message contract,
-rejects every goal, and has no command publishers or sensor subscriptions.
+## RaiseArms
 
-In the ROS 2 Jazzy dev container, build and start the stub from the workspace
-root on an isolated ROS domain:
+Startup launches `/raise_arms`. It accepts Bruno (`index: 0`) and a normalized
+target from 0 to 1, with lower values corresponding to higher arm positions.
+It uses fresh `/position` feedback from `serial_msgs`, reports each arm's
+position, and stops each arm once it reaches the target. The manager selects
+the worker's `/arm_drum_control/raise_arms` mux input. Success, cancellation,
+timeout, and feedback loss all end with zero commands.
 
-```bash
-source /opt/ros/jazzy/setup.bash
-colcon build --packages-up-to robot_actions
-source install/local_setup.bash
-ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp ros2 run robot_actions raise_arms
-```
-
-In a second container terminal, from the same workspace root:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-source install/local_setup.bash
-ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
-  ros2 action send_goal /raise_arms robot_action_interfaces/action/RaiseArms \
-  '{index: 0, target_position: 0.6}'
-```
-
-Expect `Goal rejected`. This smoke test needs neither Gazebo nor robot hardware.
+To test through the manager in Gazebo, run the
+[early-dump mission](../robot_super_intelligence/README.md#brunoearlydump).
+Expect the arms to reach the target before the first turn.

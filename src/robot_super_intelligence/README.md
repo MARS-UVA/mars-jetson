@@ -214,11 +214,11 @@ No action-interface change is needed. Empty or unknown machine names are rejecte
 
 `states/bruno_early_dump.py` dumps at the centre of the berm early in a run.
 Starting at the berm centre facing the wall with full drums, it raises both
-arms to `DUMP_ARM_TARGET` using `position` feedback, turns `turn_angle`
+arms to `DUMP_ARM_TARGET` through the supervised `RaiseArms` action, turns `turn_angle`
 (+90 degrees by default), spins the drums in the dump direction for
 `dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
-heading. Arms and drums are driven through a StateIO lease. Before each turn,
-the state releases that lease and dispatches the supervised
+heading. The drums still use a StateIO lease, which the state releases before
+the return turn. Both turns use the supervised
 `robot_action_interfaces/action/Spin` action with an absolute odometry yaw.
 The first goal offsets the yaw measured just before the turn. The return
 goal uses that saved yaw.

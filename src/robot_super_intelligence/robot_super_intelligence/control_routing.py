@@ -35,7 +35,7 @@ class ControlRouting:
         self.arm_stop_topic = node.declare_parameter('arm_stop_topic', 'arm_drum_control/stop').value
         self.arm_topics = {source: node.declare_parameter(
             f'arm_topics.{source}', f'arm_drum_control/{source}').value
-            for source in ('teleop', 'dig', 'dump', 'state')}
+            for source in ('teleop', 'dig', 'dump', 'state', 'raise_arms')}
         stop_topic = node.declare_parameter('stop_velocity_topic', 'cmd_vel/stop').value
         self.stop_velocity_pub = node.create_publisher(Twist, stop_topic, 1)
         self.stop_arm_pub = node.create_publisher(Float64MultiArray, self.arm_stop_topic, 1)
@@ -151,7 +151,7 @@ class ControlRouting:
         try:
             if not self.mux.service_is_ready():
                 raise RuntimeError('Arm/drum mux unavailable')
-            if source not in ('', 'teleop', 'navigation', 'dig', 'dump', 'state', 'spin'):
+            if source not in ('', 'navigation', 'spin') and source not in self.arm_topics:
                 raise ValueError(f'Unknown operation source: {source}')
             self.hold_outputs()
             if self.stop_future is None:

@@ -21,7 +21,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
-from robot_action_interfaces.action import Spin
+from robot_action_interfaces.action import RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
 from std_msgs.msg import Float64MultiArray, String
 from std_srvs.srv import SetBool
@@ -92,7 +92,8 @@ def system(request):
     routines = {ManageRobot.Goal.DIG: Routine('dig', Dig),
                 ManageRobot.Goal.DUMP: Routine('dump', Dump),
                 ManageRobot.Goal.NAVIGATE: Routine('navigate_to_pose', NavigateToPose),
-                'spin': Routine('robot_spin', Spin)}
+                'spin': Routine('robot_spin', Spin),
+                'raise_arms': Routine('raise_arms', RaiseArms)}
     nodes = [manager, client_node, *routines.values()]
     for node in nodes:
         executor.add_node(node)
@@ -1040,34 +1041,16 @@ def test_states_cannot_publish_on_motor_topics(system):
 import math
 
 from nav_msgs.msg import Odometry
-from serial_msgs.msg import Position
 
 from robot_super_intelligence.states import BrunoEarlyDump
 
 
-class SimBruno:
-    """Simulate arm positions from the real arm mux commands."""
-
-    def __init__(self, s):
-        self.s = s
-        self.front = self.back = 0.9
-        self.last = time.monotonic()
-        self.odom_pub = s.node.create_publisher(Odometry, 'odom', 10)
-        self.position_pub = s.node.create_publisher(Position, 'position', 10)
-        s.node.create_timer(0.02, self.step)
-
-    def step(self):
-        now = time.monotonic()
-        dt, self.last = now - self.last, now
-        arm = list(self.s.arms[-1].data) if self.s.arms else [0.0] * 4
-        self.front = max(0.0, self.front - arm[0] * 0.3 * dt)
-        self.back = max(0.0, self.back - arm[1] * 0.3 * dt)
-        odom = Odometry()
-        odom.header.frame_id = 'odom'
-        odom.pose.pose.orientation.w = 1.0
-        self.odom_pub.publish(odom)
-        self.position_pub.publish(Position(
-            front_actuator_position=self.front, back_actuator_position=self.back))
+def publish_early_dump_odometry(s):
+    publisher = s.node.create_publisher(Odometry, 'odom', 10)
+    odom = Odometry()
+    odom.header.frame_id = 'odom'
+    odom.pose.pose.orientation.w = 1.0
+    s.node.create_timer(0.02, lambda: publisher.publish(odom))
 
 
 def register_early_dump_machine(s, state):
@@ -1091,15 +1074,30 @@ DUMPING = [0.0, 0.0, -1.0, -1.0]
 def test_early_dump_spin_handoff_end_to_end(system):
     s = system
     clear(s)
-    robot = SimBruno(s)
+    arm_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/raise_arms', 10)
+    publish_early_dump_odometry(s)
     register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=3.0))
     spin = s.routines['spin']
     goal = s.send('early_dump_only', limit=40.0)
+    raise_arms = s.routines['raise_arms']
+    s.until(lambda: raise_arms.goal is not None, timeout=10)
+    assert spin.goal is None
+    assert raise_arms.request.target_position == 0.6
+    s.until(lambda: arm_pub.get_subscription_count() > 0)
+    raising = [1.0, 0.0, 0.0, 0.0]
+
+    def raising_forwarded():
+        if any(list(arm.data) == raising for arm in s.arms):
+            return True
+        arm_pub.publish(Float64MultiArray(data=raising))
+        return False
+
+    s.until(raising_forwarded)
+    raise_arms.finish()
     s.until(lambda: spin.goal is not None, timeout=10)
     first = spin.goal
     assert spin.request.index == Spin.Goal.ABSOLUTE
     assert spin.request.angle == pytest.approx(math.pi / 2)
-    assert max(robot.front, robot.back) <= 0.6
     assert not any(list(a.data) == DUMPING for a in s.arms)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))
     s.until(lambda: spin.goal is not first, timeout=10)
@@ -1116,10 +1114,15 @@ def test_early_dump_spin_handoff_end_to_end(system):
 def test_early_dump_spin_stall_is_possibly_beached(system):
     s = system
     clear(s)
-    SimBruno(s)
+    publish_early_dump_odometry(s)
     register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=3.0))
     spin = s.routines['spin']
     goal = s.send('early_dump_only', limit=40.0)
+    raise_arms = s.routines['raise_arms']
+    s.until(lambda: raise_arms.goal is not None, timeout=10)
+    assert spin.goal is None
+    assert raise_arms.request.target_position == 0.6
+    raise_arms.finish()
     s.until(lambda: spin.goal is not None, timeout=10)
     spin.finish(success=False, result=Spin.Result(outcome='STALLED'))
     response = result(s, goal)
@@ -1131,10 +1134,15 @@ def test_early_dump_spin_stall_is_possibly_beached(system):
 def test_estop_while_dumping_stops_the_drums(system):
     s = system
     clear(s)
-    SimBruno(s)
+    publish_early_dump_odometry(s)
     register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=5.0))
     spin = s.routines['spin']
     goal = s.send('early_dump_only', limit=40.0)
+    raise_arms = s.routines['raise_arms']
+    s.until(lambda: raise_arms.goal is not None, timeout=10)
+    assert spin.goal is None
+    assert raise_arms.request.target_position == 0.6
+    raise_arms.finish()
     s.until(lambda: spin.goal is not None, timeout=10)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))
     s.until(lambda: s.arms and list(s.arms[-1].data) == DUMPING)

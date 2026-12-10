@@ -44,6 +44,7 @@
       - arm_drum_control/dig
       - arm_drum_control/dump
       - arm_drum_control/state
+      - arm_drum_control/raise_arms
     initial_topic: arm_drum_control/stop
     output_topic: arm_drum_controller/commands
     lazy: false
@@ -60,6 +61,7 @@
       dig: arm_drum_control/dig
       dump: arm_drum_control/dump
       state: arm_drum_control/state
+      raise_arms: arm_drum_control/raise_arms
     # Outputs leased to machine states through StateIO.acquire_outputs().
     state_velocity_topic: cmd_vel/state
     # Leased outputs get zeros when a state stops commanding for this long.

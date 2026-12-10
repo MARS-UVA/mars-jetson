@@ -123,6 +123,8 @@ class LifecycleTests(unittest.TestCase):
             goal=Mock(is_cancel_requested=False), owns_mode=True, now=lambda: 1,
             positions=lambda: None, routine=Mock(), phase=None,
             action_type=Dig, publish=Mock(), finish=Mock())
+        node.publish_feedback = lambda phase, positions: RoutineServer.publish_feedback(
+            node, phase, positions)
         node.routine.step.return_value = ('digging', Command(front_drum=0.75), False)
         RoutineServer.tick(node)
         RoutineServer.tick(node)
