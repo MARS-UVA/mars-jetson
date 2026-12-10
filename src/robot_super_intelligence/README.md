@@ -64,9 +64,10 @@ excavation-destination source. Its graph remains available for development and t
 
 ## Ownership and stopping
 
-The robot starts in ESTOP. `/robot_state/estop` (`std_srvs/SetBool`) engages the
-stop with `true`; `false` clears it to IDLE without enabling teleop or resuming work.
-`/robot_state/teleop` enables teleop with `true`, or selects idle with `false`.
+The robot starts in ESTOP. Send `true` to `/robot_state/estop` (`std_srvs/SetBool`)
+to engage the stop. Sending `false` to that service is the only way to clear it.
+A successful clear selects TELEOP. `/robot_state/teleop` enables teleop with
+`true` after E-stop is cleared, or engages E-stop with `false` while teleop is active.
 Autonomous goals are explicit and rejected while stopped or busy.
 
 E-stop publishes zero drive commands, selects the zero arm/drum input, and cancels
@@ -81,8 +82,8 @@ stale drive commands. The manager refreshes the drive lock and publishes zeros
 while stopped. The arm/drum controller has no command timeout: lost arm/drum
 commands do not automatically stop those joints. No extra watchdog node is used.
 Routine servers retain their own control-loop timers and do not change modes.
-The legacy mode topics accept stop/teleop/idle requests but cannot start autonomy;
-repeated ESTOP requests never toggle it off. The old `/full_auto` action endpoint
+The legacy mode topics accept ESTOP and TELEOP requests. Autonomous work starts
+through `/manage_robot`. The old `/full_auto` action endpoint
 is replaced by `/manage_robot` with `operation: 3, machine_name: full_auto`.
 
 ## Extending

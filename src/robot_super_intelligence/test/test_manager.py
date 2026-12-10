@@ -197,8 +197,8 @@ def system(request):
 
 def clear(s):
     assert s.call(s.estop, False).success
-    assert s.manager.control.mode == RobotState.IDLE
-    assert s.manager.control.outputs_locked
+    assert s.manager.control.mode == RobotState.TELEOP
+    assert not s.manager.control.outputs_locked
 
 
 def result(s, goal):
@@ -207,17 +207,33 @@ def result(s, goal):
     return future.result()
 
 
-def test_startup_stop_and_explicit_clear_does_not_enable_teleop(system):
+def test_startup_estop_requires_explicit_clear_to_enable_teleop(system):
     s = system
-    assert not s.send().accepted
-    clear(s)
-    assert s.manager.control.outputs_locked
-    assert s.call(s.teleop, True).success
-    assert s.manager.control.mode == RobotState.TELEOP
-    assert not s.manager.control.outputs_locked
-    assert s.call(s.estop, True).success
-    assert s.call(s.estop, True).success
     assert s.manager.control.mode == RobotState.ESTOP
+    assert s.manager.control.outputs_locked
+    assert not s.send().accepted
+    assert not s.call(s.teleop, True).success
+    assert s.call(s.estop, True).success
+    assert s.manager.control.estopped
+    clear(s)
+    arm = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/teleop', 1)
+    s.until(lambda: arm.get_subscription_count() > 0)
+    arm.publish(Float64MultiArray(data=[1.0, 0.0, 0.0, 0.0]))
+    s.until(lambda: s.arms and s.arms[-1].data[0] == 1.0)
+    assert s.call(s.teleop, False).success
+    assert s.manager.control.mode == RobotState.ESTOP
+    assert s.manager.control.outputs_locked
+    assert s.manager.control.estopped
+    s.until(lambda: not any(s.arms[-1].data))
+
+
+def test_failed_estop_clear_keeps_outputs_locked(system):
+    s = system
+    with patch.object(s.manager.control.mux, 'service_is_ready', return_value=False):
+        assert not s.call(s.estop, False).success
+    assert s.manager.control.mode == RobotState.ESTOP
+    assert s.manager.control.estopped
+    assert s.manager.control.outputs_locked
 
 
 @pytest.mark.parametrize('operation', [ManageRobot.Goal.DIG, ManageRobot.Goal.DUMP,
@@ -412,6 +428,7 @@ def test_newer_estop_supersedes_pending_clear(system):
     with patch.object(s.manager.control, 'select', delayed_select):
         clearing = s.estop.call_async(SetBool.Request(data=False))
         s.until(lambda: s.manager.control.changing_mode)
+        assert not s.send().accepted
         assert s.call(s.estop, True).success
         pending[0](None)
         s.until(clearing.done)
