@@ -1,4 +1,4 @@
-"""Navigate to the center of the berm's approach edge, facing the berm."""
+"""Navigate to the center of the berm zone with the berm approach heading."""
 
 from .traverse import Traverse
 from ..outcomes import Outcome

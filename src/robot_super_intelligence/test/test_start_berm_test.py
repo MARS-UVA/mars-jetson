@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from autonomy_msgs.action import ManageRobot
 
 from robot_super_intelligence.machines import MACHINES, StartBermTestMachine
-from robot_super_intelligence.machines.start_berm_test import BERM_STANDOFF
 from robot_super_intelligence.outcomes import Outcome
 from robot_super_intelligence.states import (
     IsBeached, RunEnd, TraverseToCenterBerm, TraverseToStart,
@@ -14,14 +13,8 @@ from robot_super_intelligence.states import (
 
 def markers(start=True, berm=True):
     pose = ManageRobot.Goal().target_pose
-    calls = []
-
-    def berm_goal(standoff=0.0):
-        calls.append(standoff)
-        return pose if berm else None
-
     return SimpleNamespace(start_goal=lambda: pose if start else None,
-                           berm_goal=berm_goal, calls=calls, pose=pose)
+                           berm_goal=lambda: pose if berm else None, pose=pose)
 
 
 def request():
@@ -36,11 +29,10 @@ def test_registered_and_validated():
     assert not StartBermTestMachine.valid(request(), markers(berm=False))
 
 
-def test_berm_traversal_uses_the_standoff():
+def test_berm_traversal_uses_the_marker_goal():
     source = markers()
     machine = StartBermTestMachine.from_goal(request(), source)
     assert machine.states[TraverseToCenterBerm].goal_provider() is source.pose
-    assert source.calls[-1] == BERM_STANDOFF
 
 
 def test_success_path_ends_with_not_beached():

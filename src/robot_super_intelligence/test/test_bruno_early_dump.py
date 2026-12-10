@@ -10,9 +10,10 @@ from robot_action_interfaces.action import Spin
 from serial_msgs.msg import Position
 
 from robot_super_intelligence.machines import EarlyDumpTestMachine, MACHINES
-from robot_super_intelligence.machines.start_berm_test import BERM_STANDOFF
 from robot_super_intelligence.outcomes import Outcome
-from robot_super_intelligence.states import BrunoEarlyDump, RunEnd, TraverseToCenterBerm
+from robot_super_intelligence.states import (
+    BrunoEarlyDump, RunEnd, TraverseToCenterBerm, TraverseToConstruction,
+)
 
 from fake_io import FakeIO
 
@@ -143,15 +144,18 @@ def test_early_dump_machine_names_select_the_same_gazebo_test(name):
     cls = MACHINES[name]
     assert cls is EarlyDumpTestMachine
     berm = object()
-    standoffs = []
-    markers = SimpleNamespace(berm_goal=lambda standoff: standoffs.append(standoff) or berm)
+    construction = object()
+    markers = SimpleNamespace(construction_goal=lambda: construction, berm_goal=lambda: berm)
     request = SimpleNamespace(time_limit_sec=60.0)
     assert cls.valid(request, markers)
     assert not cls.valid(request, None)
-    assert not cls.valid(request, SimpleNamespace(berm_goal=lambda standoff: None))
+    assert not cls.valid(
+        request, SimpleNamespace(construction_goal=lambda: construction, berm_goal=lambda: None))
+    assert not cls.valid(
+        request, SimpleNamespace(construction_goal=lambda: None, berm_goal=lambda: berm))
     machine = cls.from_goal(request, markers)
     for step, state in machine.states.items():
         if step is not machine.end_state:
             assert all((step, outcome) in machine.transitions for outcome in state.outcomes)
     assert machine.states[TraverseToCenterBerm].goal_provider() is berm
-    assert set(standoffs) == {BERM_STANDOFF}
+    assert machine.states[TraverseToConstruction].goal_provider() is construction

@@ -228,8 +228,10 @@ measured angle from the first Spin result.
   an arm timeout, or unavailable outputs or Spin results.
 
 `DUMP_ARM_TARGET` (0.6) is a placeholder until the dumping height is measured.
-Launch Gazebo with RTAB-Map and Nav2 enabled so the test can navigate to the
-berm. `early_dump_test_direct` remains an alias for the same Gazebo mission.
+Launch Gazebo with RTAB-Map and Nav2 enabled. The test navigates to the
+construction approach, then to the center of the published `Berm` marker,
+facing the construction wall.
+`early_dump_test_direct` remains an alias for the same Gazebo mission.
 
 ```bash
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test, time_limit_sec: 120.0}' --feedback
