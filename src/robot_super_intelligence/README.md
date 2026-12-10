@@ -192,6 +192,39 @@ facing the construction wall.
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test, time_limit_sec: 120.0}' --feedback
 ```
 
+## Berm entry and exit
+
+`berm_entry_test` uses Nav2 to stage at the construction approach depth,
+aligned with the center of the `Berm` marker and facing the wall. Then
+`BrunoEnterBerm` drives straight to the center. After `BrunoEarlyDump` returns
+to the wall-facing heading, `BrunoExitBerm` calls `DriveStraight` with the
+negative of the entry distance. The two straight legs use odometry in place
+of Nav2 planning. The NASA markers give a distance of 0.75 m each way.
+
+After building the workspace in the Jazzy dev container, start Gazebo:
+
+```bash
+./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true \
+  arena_name:=ARENA_NASA
+```
+
+After Nav2 is active and the arena markers are published, run in a second
+terminal in the same container:
+
+```bash
+source setup_terminal.sh
+ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
+  '{operation: 3, machine_name: berm_entry_test, time_limit_sec: 180.0}' --feedback
+```
+
+Expect `BERM_EXITED` once Bruno reverses back toward the staging pose. To
+watch the signed distance in another sourced terminal during the run:
+
+```bash
+ros2 topic echo /drive_straight/_action/feedback --field feedback.traveled_distance
+```
+
 ## Run
 
 ### BrunoOneCycle in Gazebo

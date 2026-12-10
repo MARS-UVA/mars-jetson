@@ -22,7 +22,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
-from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
+from robot_action_interfaces.action import DriveStraight, EmptyDrums, RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
 from std_msgs.msg import Float64MultiArray
 from std_srvs.srv import SetBool
@@ -96,6 +96,7 @@ def system(request):
                 ManageRobot.Goal.DUMP: Routine('dump', Dump),
                 ManageRobot.Goal.NAVIGATE: Routine('navigate_to_pose', NavigateToPose),
                 'spin': Routine('robot_spin', Spin),
+                'drive_straight': Routine('drive_straight', DriveStraight),
                 'raise_arms': Routine('raise_arms', RaiseArms),
                 'empty_drums': Routine('empty_drums', EmptyDrums)}
     nodes = [manager, client_node, *routines.values()]
@@ -107,7 +108,7 @@ def system(request):
     logs = [tempfile.TemporaryFile(mode='w+t'), tempfile.TemporaryFile(mode='w+t')]
     twist_args = [str(Path(get_package_prefix('twist_mux')) / 'lib/twist_mux/twist_mux'),
                   *ros_args, '-r', '__node:=command_mux', '-r', 'cmd_vel_out:=cmd_vel']
-    for source in ('teleop', 'navigation', 'dig', 'dump', 'spin'):
+    for source in ('teleop', 'navigation', 'dig', 'dump', 'spin', 'drive_straight'):
         twist_args.extend(['-p', f'topics.{source}.timeout:=0.05'])
     twist_args.extend(['-p', 'topics.stop.timeout:=0.01'])
     with open(config, encoding='utf-8') as config_file:
@@ -879,7 +880,8 @@ def wait_for_dump_command(s, publisher):
     s.until(forwarded)
 
 
-def test_early_dump_spin_handoff_end_to_end(system):
+@pytest.mark.parametrize('machine', ['early_dump_test', 'berm_entry_test'])
+def test_early_dump_spin_handoff_end_to_end(system, machine):
     s = system
     clear(s)
     arm_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/raise_arms', 10)
@@ -889,13 +891,35 @@ def test_early_dump_spin_handoff_end_to_end(system):
     s.marker_pub.publish(MarkerArray(markers=[berm]))
     s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
     spin = s.routines['spin']
-    goal = s.send('early_dump_test', limit=40.0)
+    goal = s.send(machine, limit=40.0)
     navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    drive = s.routines['drive_straight']
     s.until(lambda: navigate.goal is not None)
     construction = navigate.goal
-    navigate.finish()
-    s.until(lambda: navigate.goal is not construction)
-    navigate.finish()
+    if machine == 'berm_entry_test':
+        staging = navigate.request.pose.pose
+        assert staging.position.x == pytest.approx(5.38)
+        assert staging.position.y == pytest.approx(1.5)
+        assert staging.orientation.z == pytest.approx(-math.sqrt(0.5))
+        navigate.finish()
+        s.until(lambda: drive.goal is not None)
+        entry = drive.goal
+        assert drive.request.distance == pytest.approx(0.75)
+        drive_pub = s.node.create_publisher(Twist, 'cmd_vel/drive_straight', 10)
+        s.until(lambda: drive_pub.get_subscription_count() > 0)
+        forward = Twist()
+        forward.linear.x = 0.2
+
+        def drive_forwarded():
+            drive_pub.publish(forward)
+            return any(msg.linear.x == 0.2 for msg in s.velocities)
+
+        s.until(drive_forwarded)
+        drive.finish()
+    else:
+        navigate.finish()
+        s.until(lambda: navigate.goal is not construction)
+        navigate.finish()
     raise_arms = s.routines['raise_arms']
     s.until(lambda: raise_arms.goal is not None, timeout=10)
     assert spin.goal is None
@@ -930,9 +954,16 @@ def test_early_dump_spin_handoff_end_to_end(system):
     assert spin.request.frame_id == 'map'
     assert spin.request.angle == pytest.approx(-math.pi / 2)
     spin.finish(result=Spin.Result(turned_angle=-1.61, outcome='SUCCEEDED'))
+    expected_outcome = 'EARLY_DUMP_SUCCESS'
+    if machine == 'berm_entry_test':
+        s.until(lambda: drive.goal is not entry)
+        assert drive.request.distance == pytest.approx(-0.75)
+        assert navigate.goal is construction
+        drive.finish()
+        expected_outcome = 'BERM_EXITED'
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_SUCCEEDED
-    assert response.result.outcome == 'EARLY_DUMP_SUCCESS'
+    assert response.result.outcome == expected_outcome
     assert list(s.arms[-1].data) == [0.0] * 4
 
 

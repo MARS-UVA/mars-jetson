@@ -19,6 +19,10 @@
         topic: cmd_vel/spin
         timeout: 0.5
         priority: 50
+      drive_straight:
+        topic: cmd_vel/drive_straight
+        timeout: 0.5
+        priority: 50
       dig:
         topic: cmd_vel/dig
         timeout: 0.5

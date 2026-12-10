@@ -7,7 +7,7 @@ from action_msgs.msg import GoalStatus
 from autonomy_msgs.action import Dig, Dump
 from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 from rclpy.action import ActionClient
-from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
+from robot_action_interfaces.action import DriveStraight, EmptyDrums, RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
 
 from .outcomes import Outcome
@@ -97,6 +97,17 @@ class SpinOperation(Operation):
 
     def valid(self, goal):
         return math.isfinite(goal.angle)
+
+
+class DriveStraightOperation(Operation):
+    goal_type = DriveStraight.Goal
+    source = 'drive_straight'
+
+    def __init__(self, node):
+        self.client = ActionClient(node, DriveStraight, 'drive_straight')
+
+    def valid(self, goal):
+        return math.isfinite(goal.distance)
 
 
 class RaiseArmsOperation(Operation):

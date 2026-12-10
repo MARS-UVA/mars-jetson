@@ -135,7 +135,8 @@ class ControlRouting:
         try:
             if not self.mux.service_is_ready():
                 raise RuntimeError('Arm/drum mux unavailable')
-            if source not in ('', 'navigation', 'spin') and source not in self.arm_topics:
+            if (source not in ('', 'navigation', 'spin', 'drive_straight')
+                    and source not in self.arm_topics):
                 raise ValueError(f'Unknown operation source: {source}')
             self.hold_outputs()
             if self.stop_future is None:
