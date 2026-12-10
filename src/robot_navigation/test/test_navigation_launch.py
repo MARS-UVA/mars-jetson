@@ -229,7 +229,8 @@ def test_arena_override(sim_time):
     arena = parameters(nodes['arena_markers_node'])['arena_markers_node']['ros__parameters']
     assert arena['arena_name'] == 'another_arena'
     assert arena['use_sim_time'] is (sim_time == 'true')
-    assert set(nodes) == SERVERS | {'lifecycle_manager_navigation', 'arena_markers_node'}
+    assert set(nodes) == SERVERS | {
+        'lifecycle_manager_navigation', 'arena_markers_node', 'berm_danger'}
 
 
 def test_empty_arena_omits_markers():

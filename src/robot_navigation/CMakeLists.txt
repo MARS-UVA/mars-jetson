@@ -15,6 +15,10 @@ install(PROGRAMS scripts/arena_markers_node.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME arena_markers_node
 )
+install(PROGRAMS scripts/berm_danger.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME berm_danger
+)
 install(FILES scripts/arena_configs.py DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
