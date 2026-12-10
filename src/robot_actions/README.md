@@ -9,6 +9,7 @@ This package hosts ROS 2 action servers for robot-specific operations.
 | `/raise_arms` | `robot_action_interfaces/action/RaiseArms` | `raise_arms` |
 | `/empty_drums` | `robot_action_interfaces/action/EmptyDrums` | `empty_drums` |
 | `/robot_spin` | `robot_action_interfaces/action/Spin` | `spin` |
+| `/drive_straight` | `robot_action_interfaces/action/DriveStraight` | `drive_straight` |
 
 Normal robot startup launches Dig and Dump. The servers use `rclpy` to run
 their selected robot routines and send feedback. Dig reads `/position`
@@ -35,6 +36,21 @@ on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
 outcome and reports the signed angle it measured. The shared velocity mux
 includes the Spin input for the supervised `spin_test` missions and
 early-dump turns.
+
+## DriveStraight
+
+Pass a positive `distance` in meters to drive forward or a negative distance
+to reverse. The `/drive_straight` node reads the `speed` parameter (0.2 m/s by
+default) when it accepts a goal. It publishes `geometry_msgs/msg/Twist` on
+`/cmd_vel/drive_straight` through the command mux and measures signed progress
+along the heading at the start of the drive. Angular velocity stays at zero.
+The worker stops when it reaches the distance, loses fresh odometry, times
+out, or is canceled.
+
+Startup uses `/ground_truth/odom` and simulation time in Gazebo and
+Point-LIO's `/aft_mapped_to_init` on other backends. Run the supervised
+[berm entry and exit mission](../robot_super_intelligence/README.md#berm-entry-and-exit)
+to exercise both directions in Gazebo.
 
 ## Test Spin in Gazebo
 
