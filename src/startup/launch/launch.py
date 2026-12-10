@@ -30,6 +30,7 @@ def launch_nav2(context):
             'odom_topic': '/ground_truth/odom',
             'arena_name': LaunchConfiguration('arena_name', default='ARENA_NASA'),
             'enable_local_lidar': LaunchConfiguration('enable_local_lidar', default='false'),
+            'global_planner': LaunchConfiguration('global_planner'),
             'controller': LaunchConfiguration('controller', default='rpp'),
         }.items(),
     )]
@@ -68,6 +69,9 @@ def generate_launch_description():
     ), DeclareLaunchArgument(
         'enable_local_lidar', default_value='false',
         description='Use filtered LiDAR alongside RGB-D in the local navigation costmap',
+    ), DeclareLaunchArgument(
+        'global_planner', default_value='smoothed_lazy_theta_star',
+        description='Global planner: smac, theta_star, or smoothed_lazy_theta_star',
     ), DeclareLaunchArgument(
         'arena_name', default_value='ARENA_NASA',
         description='Arena markers configuration; empty disables markers, requires enable_nav2',
