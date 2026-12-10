@@ -78,7 +78,7 @@ class BrunoEarlyDump(State):
         self.dispatch = None
         self.lease = None
         self.loop = None
-        self.first_turn = 0.0
+        self.start_yaw = None
         self.finished = False
 
     def cancel(self):
@@ -109,9 +109,9 @@ class BrunoEarlyDump(State):
     def begin(self):
         self.steps = [
             self.raise_arms,
-            lambda done: self.rotate(self.turn_angle, done, remember_angle=True),
+            self.turn_sideways,
             self.spin_drums,
-            lambda done: self.rotate(-self.first_turn, done),
+            lambda done: self.rotate(self.start_yaw, done),
         ]
         self.next_step()
 
@@ -187,13 +187,27 @@ class BrunoEarlyDump(State):
 
         self.with_lease(work, done)
 
-    def rotate(self, angle, done, *, remember_angle=False):
+    def turn_sideways(self, done):
+        odom = self.fresh(self.odom)
+        if odom is None or not odom.header.frame_id:
+            self.io.logger.error('BrunoEarlyDump needs current odometry before turning')
+            done(Outcome.FAILED)
+            return
+        q = odom.pose.pose.orientation
+        norm = math.hypot(q.x, q.y, q.z, q.w)
+        if not math.isfinite(norm) or norm == 0.0:
+            self.io.logger.error('BrunoEarlyDump received an invalid odometry orientation')
+            done(Outcome.FAILED)
+            return
+        x, y, z, w = (value / norm for value in (q.x, q.y, q.z, q.w))
+        self.start_yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+        self.rotate(math.remainder(self.start_yaw + self.turn_angle, math.tau), done)
+
+    def rotate(self, angle, done):
         def turned(outcome, result):
             if self.finished:
                 return
-            if outcome == 'SUCCESS' and result is not None and math.isfinite(result.turned_angle):
-                if remember_angle:
-                    self.first_turn = result.turned_angle
+            if outcome == 'SUCCESS':
                 done()
                 return
 
@@ -202,7 +216,7 @@ class BrunoEarlyDump(State):
             done(Outcome.POSSIBLY_BEACHED if reason in ('STALLED', 'TIMED_OUT') else Outcome.FAILED)
 
         self.without_lease(lambda: self.dispatch(
-            Spin.Goal(angle=angle), turned, include_result=True))
+            Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=angle), turned, include_result=True))
 
     # Helpers.
 

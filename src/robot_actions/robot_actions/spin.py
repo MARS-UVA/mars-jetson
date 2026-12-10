@@ -47,7 +47,8 @@ class SpinServer(Node):
         self.odom_received = time.monotonic()
 
     def on_goal(self, request):
-        if self.busy or not math.isfinite(request.angle):
+        if (self.busy or request.index not in (Spin.Goal.RELATIVE, Spin.Goal.ABSOLUTE)
+                or not math.isfinite(request.angle)):
             return GoalResponse.REJECT
         self.busy = True
         return GoalResponse.ACCEPT
@@ -64,7 +65,7 @@ class SpinServer(Node):
             and self.started - self.odom_received <= ODOM_TIMEOUT else None)
         self.turned_angle = 0.0
         self.progress_time = self.started
-        self.progress_error = abs(goal.request.angle)
+        self.target_angle = None
         try:
             return await self.result
         finally:
@@ -82,11 +83,18 @@ class SpinServer(Node):
             if self.previous_yaw is not None or now - self.started >= ODOM_TIMEOUT:
                 self.finish('ODOMETRY_LOST')
             return
+        if self.target_angle is None:
+            self.target_angle = self.goal.request.angle
+            if self.goal.request.index == Spin.Goal.ABSOLUTE:
+                delta = self.target_angle - self.yaw
+                self.target_angle = math.atan2(math.sin(delta), math.cos(delta))
+                self.previous_yaw = self.yaw
+            self.progress_error = abs(self.target_angle)
         if self.previous_yaw is not None:
             delta = self.yaw - self.previous_yaw
             self.turned_angle += math.atan2(math.sin(delta), math.cos(delta))
         self.previous_yaw = self.yaw
-        target = self.goal.request.angle
+        target = self.target_angle
         direction = math.copysign(1.0, target)
         remaining = direction * (target - self.turned_angle)
         self.goal.publish_feedback(Spin.Feedback(turned_angle=self.turned_angle))

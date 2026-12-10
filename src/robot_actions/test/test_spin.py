@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 from geometry_msgs.msg import Twist
 import pytest
+from robot_action_interfaces.action import Spin
 
 from robot_actions.spin import TURN_SPEED, SpinServer
 
@@ -14,10 +15,10 @@ from robot_actions.spin import TURN_SPEED, SpinServer
 def server(monkeypatch):
     monkeypatch.setattr('robot_actions.spin.time.monotonic', lambda: 20.0)
     node = SimpleNamespace(
-        goal=Mock(is_cancel_requested=False, request=SimpleNamespace(angle=math.pi / 2)),
+        goal=Mock(is_cancel_requested=False, request=Spin.Goal(angle=math.pi / 2)),
         velocity=Mock(), result=Mock(), get_logger=Mock(), odom_received=20.0,
         yaw=0.0, previous_yaw=0.0, turned_angle=0.0, started=19.0,
-        progress_error=math.pi / 2, progress_time=19.0,
+        target_angle=None, progress_error=math.pi / 2, progress_time=19.0,
     )
     node.command_turn = lambda error: SpinServer.command_turn(node, error)
     node.finish = lambda outcome: SpinServer.finish(node, outcome)
@@ -50,6 +51,7 @@ def test_turn_crosses_yaw_wrap_and_reports_signed_turn(server, direction):
 
 
 def test_slow_progress_near_goal_is_not_a_stall(server):
+    server.target_angle = math.pi / 2
     server.turned_angle = math.radians(84.0)
     server.progress_error = math.radians(9.0)
     server.progress_time = 17.0
@@ -57,6 +59,17 @@ def test_slow_progress_near_goal_is_not_a_stall(server):
     assert server.goal is not None
     assert server.progress_time == 20.0
     assert server.velocity.publish.call_args.args[0].angular.z > 0.0
+
+
+def test_absolute_goal_uses_shortest_turn_across_yaw_wrap(server):
+    server.yaw = math.radians(170)
+    server.goal.request = Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=math.radians(-170))
+    SpinServer.tick(server)
+    assert server.target_angle == pytest.approx(math.radians(20))
+    assert server.velocity.publish.call_args.args[0].angular.z == TURN_SPEED
+    server.yaw = math.radians(-169)
+    SpinServer.tick(server)
+    assert server.result.set_result.call_args.args[0].success
 
 
 @pytest.mark.parametrize('change, expected, status', [

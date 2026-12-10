@@ -219,8 +219,9 @@ arms to `DUMP_ARM_TARGET` using `position` feedback, turns `turn_angle`
 `dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
 heading. Arms and drums are driven through a StateIO lease. Before each turn,
 the state releases that lease and dispatches the supervised
-`robot_action_interfaces/action/Spin` action. The return goal negates the
-measured angle from the first Spin result.
+`robot_action_interfaces/action/Spin` action with an absolute odometry yaw.
+The first goal offsets the yaw measured just before the turn. The return
+goal uses that saved yaw.
 
 - `EARLY_DUMP_SUCCESS`: every step finished.
 - `POSSIBLY_BEACHED`: the Spin worker stalled or timed out.

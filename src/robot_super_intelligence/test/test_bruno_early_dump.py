@@ -18,13 +18,15 @@ from robot_super_intelligence.states import (
 from fake_io import FakeIO
 
 
-def start(*, odom=True, arms=0.9, **kwargs):
+def start(*, odom=True, yaw=0.0, arms=0.9, **kwargs):
     io = FakeIO()
     state = BrunoEarlyDump(**kwargs)
     io.run_setup([state])
     if odom:
         odometry = Odometry()
         odometry.header.frame_id = 'odom'
+        odometry.pose.pose.orientation.z = math.sin(yaw / 2)
+        odometry.pose.pose.orientation.w = math.cos(yaw / 2)
         io.feed('spin/odom', odometry)
     if arms is not None:
         io.feed('position', Position(front_actuator_position=arms, back_actuator_position=arms))
@@ -44,6 +46,7 @@ def turn_request(run):
     assert run.io._lease is None
     goal, complete = run.dispatch.call_args.args
     assert isinstance(goal, Spin.Goal)
+    assert goal.index == Spin.Goal.ABSOLUTE
     assert run.dispatch.call_args.kwargs == dict(include_result=True)
     return goal, complete
 
@@ -53,10 +56,11 @@ def drums(io):
 
 
 @pytest.mark.parametrize('angle, measured', [(math.pi / 2, 1.61), (-math.pi / 2, -1.61)])
-def test_early_dump_releases_outputs_for_both_turns_and_returns_measured_angle(angle, measured):
-    run = start(turn_angle=angle, drums='front')
+def test_early_dump_releases_outputs_for_both_turns_and_returns_to_start_yaw(angle, measured):
+    yaw = math.radians(135)
+    run = start(yaw=yaw, turn_angle=angle, drums='front')
     goal, complete = begin_turn(run)
-    assert goal.angle == angle
+    assert goal.angle == pytest.approx(math.remainder(yaw + angle, math.tau))
     assert any(command[0] > 0 for command in run.io.arm_commands)
     assert drums(run.io) == []
 
@@ -66,7 +70,7 @@ def test_early_dump_releases_outputs_for_both_turns_and_returns_measured_angle(a
     assert set(drums(run.io)) == {(0.0, 0.0, -1.0, 0.0)}
 
     goal, complete = turn_request(run)
-    assert goal.angle == -measured
+    assert goal.angle == pytest.approx(yaw)
     assert run.io.releases == 2
     assert run.io.arm_commands[-1] == (0.0,) * 4
     complete('SUCCESS', Spin.Result(success=True, turned_angle=-measured, outcome='SUCCEEDED'))
@@ -87,11 +91,14 @@ def test_failed_turn_never_starts_the_drums(reason, expected):
     assert run.io.pending_acquire is None
 
 
-def test_success_without_measured_yaw_fails():
+def test_missing_fresh_yaw_before_turn_fails():
     run = start()
-    _, complete = begin_turn(run)
-    complete('SUCCESS', None)
+    run.io.grant()
+    run.io.advance(0.5)
+    run.io.feed('position', Position(front_actuator_position=0.5, back_actuator_position=0.5))
+    run.io.advance(0.2)
     assert run.outcomes == [Outcome.FAILED]
+    run.dispatch.assert_not_called()
     assert drums(run.io) == []
 
 

@@ -1097,13 +1097,15 @@ def test_early_dump_spin_handoff_end_to_end(system):
     goal = s.send('early_dump_only', limit=40.0)
     s.until(lambda: spin.goal is not None, timeout=10)
     first = spin.goal
+    assert spin.request.index == Spin.Goal.ABSOLUTE
     assert spin.request.angle == pytest.approx(math.pi / 2)
     assert max(robot.front, robot.back) <= 0.6
     assert not any(list(a.data) == DUMPING for a in s.arms)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))
     s.until(lambda: spin.goal is not first, timeout=10)
     assert any(list(a.data) == DUMPING for a in s.arms)
-    assert spin.request.angle == -1.61
+    assert spin.request.index == Spin.Goal.ABSOLUTE
+    assert spin.request.angle == 0.0
     spin.finish(result=Spin.Result(turned_angle=-1.61, outcome='SUCCEEDED'))
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_SUCCEEDED
