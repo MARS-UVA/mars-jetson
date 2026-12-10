@@ -187,7 +187,7 @@ def generate_launch_description():
     )
     
     lidar_cropbox = ComposableNodeContainer(
-        name='pcl_container',
+        name='lidar_cropbox_container',
         namespace='',
         package='rclcpp_components',
         executable='component_container',
@@ -195,7 +195,7 @@ def generate_launch_description():
             ComposableNode(
                 package='pcl_ros',
                 plugin='pcl_ros::CropBox',
-                name='crop_box_filter',
+                name='rear_arm_crop_box_filter',
                 remappings=[
                     ('/input', '/unilidar/cloud_no_front_arm_link'),
                     ('/output', '/unilidar/cloud_no_rear_arm')
@@ -235,7 +235,7 @@ def generate_launch_description():
             ComposableNode(
                 package='pcl_ros',
                 plugin='pcl_ros::CropBox',
-                name='crop_box_filter',
+                name='front_arm_crop_box_filter',
                 remappings=[
                     ('/input', '/unilidar/cloud'),
                     ('/output', '/unilidar/cloud_no_front_arm')
@@ -253,7 +253,7 @@ def generate_launch_description():
     )
     
     rgbd_cropbox = ComposableNodeContainer(
-        name='pcl_container',
+        name='rgbd_cropbox_container',
         namespace='',
         package='rclcpp_components',
         executable='component_container_mt',

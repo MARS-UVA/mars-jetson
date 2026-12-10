@@ -77,7 +77,7 @@ def generate_launch_description():
         description='Arena markers configuration; empty disables markers, requires enable_nav2',
     ), DeclareLaunchArgument(
         # robot_navigation validates the name, so the list lives in one place.
-        'controller', default_value='rpp',
+        'controller', default_value='pnt',
         description='Nav2 FollowPath controller when enable_nav2:=true (mppi, pnt, rpp or rpp_rotate)',
     ), DeclareLaunchArgument(
         'enable_nav2', default_value='false',

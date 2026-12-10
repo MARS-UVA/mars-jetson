@@ -49,6 +49,9 @@ Depth is expected as `32FC1` in meters. The optical frame uses +Z forward,
 The native point cloud uses +X forward, +Y left, +Z up. A separate bridge sets
 its header frame to `rgbd_blue_link`, preserving the optical frame for images.
 This corrects the cloud's frame label without rotating its point coordinates.
+The self-filters run in separate `/lidar_cropbox_container` and
+`/rgbd_cropbox_container` component containers. Use `ros2 component list` to
+check which filters loaded into each container.
 
 The initial settings are 640x480 at 30 Hz, 87-degree horizontal FOV and
 0.1–10 m clipping. These are idealized simulation settings, not a calibrated
