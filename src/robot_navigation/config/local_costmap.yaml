@@ -48,6 +48,7 @@ local_costmap:
       footprint: "[[0.83, 0.37], [-0.83, 0.37], [-0.83, -0.37], [0.83, -0.37]]"
       footprint_padding: 0.03
       plugins: [voxel_layer, inflation_layer]
+      filters: [keepout_filter]
       voxel_layer:
         plugin: nav2_costmap_2d::VoxelLayer
         enabled: true
@@ -111,4 +112,9 @@ local_costmap:
         # At ~0.95 m from a wall the soft cost is only 1/254. Keep that
         # nonzero threshold for MPPI's optimized footprint collision checks.
         cost_scaling_factor: 9.5
+      # Berm keepout, toggled by berm_danger's ToggleBermObstacle service.
+      keepout_filter:
+        plugin: nav2_costmap_2d::KeepoutFilter
+        enabled: true
+        filter_info_topic: /berm_filter_info
       always_send_full_costmap: true

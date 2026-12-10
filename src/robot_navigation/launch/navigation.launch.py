@@ -86,6 +86,11 @@ def launch_navigation(context):
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
             }],
         ))
+        nodes.append(Node(
+            package='robot_navigation', executable='berm_danger',
+            name='berm_danger', output='screen',
+            parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
+        ))
     if local_lidar:
         nodes.append(Node(
             package='robot_navigation', executable='navigation_cloud_filter',
