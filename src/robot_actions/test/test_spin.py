@@ -6,10 +6,11 @@ from unittest.mock import Mock
 
 from geometry_msgs.msg import TransformStamped, Twist
 import pytest
+from rclpy.action import GoalResponse
 from robot_action_interfaces.action import Spin
 from tf2_ros import LookupException
 
-from robot_actions.spin import TURN_SPEED, SpinServer
+from robot_actions.spin import SpinServer
 
 
 @pytest.fixture
@@ -31,18 +32,19 @@ def server(monkeypatch):
 @pytest.mark.parametrize('direction', [1, -1])
 def test_turn_crosses_yaw_wrap_and_reports_signed_turn(server, direction):
     server.goal.request.angle *= direction
+    server.goal.request.speed = 0.3
     server.previous_yaw = math.radians(170 * direction)
     server.yaw = math.radians(-170 * direction)
     SpinServer.tick(server)
     assert server.turned_angle == pytest.approx(math.radians(20 * direction))
     command = server.velocity.publish.call_args.args[0]
     assert command.linear.x == 0.0
-    assert command.angular.z == TURN_SPEED * direction
+    assert command.angular.z == 0.3 * direction
 
     # Keep the same speed near the target.
     server.yaw = math.radians(-101 * direction)
     SpinServer.tick(server)
-    assert server.velocity.publish.call_args.args[0].angular.z == TURN_SPEED * direction
+    assert server.velocity.publish.call_args.args[0].angular.z == 0.3 * direction
 
     # Crossing the target stops the turn without a corrective reversal.
     server.yaw = math.radians(-98 * direction)
@@ -64,12 +66,18 @@ def test_slow_progress_near_goal_is_not_a_stall(server):
     assert server.velocity.publish.call_args.args[0].angular.z > 0.0
 
 
+@pytest.mark.parametrize('speed', [0.0, -0.1, math.inf, math.nan])
+def test_invalid_spin_speed_is_rejected(speed):
+    server = SimpleNamespace(busy=False)
+    assert SpinServer.on_goal(server, Spin.Goal(speed=speed)) == GoalResponse.REJECT
+
+
 def test_absolute_goal_uses_shortest_turn_across_yaw_wrap(server):
     server.yaw = math.radians(170)
     server.goal.request = Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=math.radians(-170))
     SpinServer.tick(server)
     assert server.target_angle == pytest.approx(math.radians(20))
-    assert server.velocity.publish.call_args.args[0].angular.z == TURN_SPEED
+    assert server.velocity.publish.call_args.args[0].angular.z == 0.4
     server.yaw = math.radians(-169)
     SpinServer.tick(server)
     assert server.result.set_result.call_args.args[0].success

@@ -32,7 +32,7 @@ def start(*, heading=0.0, **kwargs):
 
 def begin_turn(run):
     goal, complete = run.dispatch.call_args.args
-    assert goal == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, target_position=0.6)
+    assert goal == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, height=0.4)
     complete('SUCCESS')
     return turn_request(run)
 
@@ -121,7 +121,7 @@ def test_late_spin_result_after_cancel_starts_nothing():
 
 @pytest.mark.parametrize('kwargs', [
     dict(dump_time_sec=2.9), dict(dump_time_sec=5.1), dict(drums='middle'),
-    dict(turn_angle=0.0), dict(turn_angle=math.pi), dict(arm_target=1.5),
+    dict(turn_angle=0.0), dict(turn_angle=math.pi), dict(arm_height=1.5),
     dict(drum_speed=0.0),
 ])
 def test_invalid_configuration_is_rejected(kwargs):

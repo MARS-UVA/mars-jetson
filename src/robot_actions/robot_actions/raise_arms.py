@@ -12,14 +12,15 @@ from .server import Command, RoutineServer, run
 
 
 DEFAULTS = {'arm_speed': 1.0, 'arm_timeout_sec': 8.0, 'feedback_timeout_sec': 0.5}
+EXTENSION_TOLERANCE = 1e-6
 
 
 class BrunoRaiseArms:
-    def __init__(self, parameters, target):
+    def __init__(self, parameters, target_extension):
         if any(not math.isfinite(value) or value <= 0 for value in parameters.values()):
             raise ValueError('Arm speed and timeouts must be positive and finite')
         self.parameters = parameters
-        self.target = target
+        self.target_extension = target_extension
         self.started = None
         self.saw_position = False
 
@@ -34,14 +35,15 @@ class BrunoRaiseArms:
 
         self.saw_position = True
         front, back = positions
-        if max(front, back) <= self.target:
+        stop_extension = self.target_extension + EXTENSION_TOLERANCE
+        if max(front, back) <= stop_extension:
             return 'raising', Command(), True
         if elapsed >= self.parameters['arm_timeout_sec']:
             raise RuntimeError('Arms did not reach the target in time')
         speed = self.parameters['arm_speed']
         return 'raising', Command(
-            front_arm=speed if front > self.target else 0.0,
-            back_arm=speed if back > self.target else 0.0,
+            front_arm=speed if front > stop_extension else 0.0,
+            back_arm=speed if back > stop_extension else 0.0,
         ), False
 
 
@@ -55,12 +57,13 @@ class RaiseArmsServer(RoutineServer):
         return time.monotonic()
 
     def on_goal(self, request):
-        if not 0.0 <= request.target_position <= 1.0:
+        if not 0.0 <= request.height <= 1.0:
             return GoalResponse.REJECT
         return super().on_goal(request)
 
     def make_routine(self, index, parameters):
-        return self.variants[index](parameters, self.goal.request.target_position)
+        target_extension = 1.0 - self.goal.request.height
+        return self.variants[index](parameters, target_extension)
 
     def on_position(self, message):
         positions = (message.front_actuator_position, message.back_actuator_position)

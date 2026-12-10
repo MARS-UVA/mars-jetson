@@ -162,7 +162,7 @@ No action-interface change is needed. Empty or unknown machine names are rejecte
 
 `states/bruno_early_dump.py` dumps at the centre of the berm early in a run.
 Starting at the berm centre facing the wall with full drums, it raises both
-arms to `DUMP_ARM_TARGET` through the supervised `RaiseArms` action, turns `turn_angle`
+arms to `DUMP_ARM_HEIGHT` through the supervised `RaiseArms` action, turns `turn_angle`
 (+90 degrees by default), spins the drums in the dump direction for
 `dump_time_sec` (3-5 s, default 4), stops them, and returns to the berm's
 wall-facing heading. The supervised `EmptyDrums` action runs the selected
@@ -177,7 +177,8 @@ Both goals carry the marker frame, which Spin resolves against its odometry fram
 - `FAILED`: the berm heading could not be resolved, Spin lost odometry,
   or an arm or drum operation failed.
 
-`DUMP_ARM_TARGET` (0.6) is a placeholder until the dumping height is measured.
+`DUMP_ARM_HEIGHT` (0.4, corresponding to 0.6 actuator extension) is a placeholder
+until the dumping height is measured.
 Launch Gazebo with RTAB-Map and Nav2 enabled. The test navigates to the
 construction approach, then to the center of the published `Berm` marker,
 facing the construction wall.

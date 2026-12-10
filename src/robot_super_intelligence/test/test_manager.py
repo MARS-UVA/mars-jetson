@@ -882,7 +882,7 @@ def test_early_dump_spin_handoff_end_to_end(system):
     raise_arms = s.routines['raise_arms']
     s.until(lambda: raise_arms.goal is not None, timeout=10)
     assert spin.goal is None
-    assert raise_arms.request.target_position == 0.6
+    assert raise_arms.request.height == 0.4
     s.until(lambda: arm_pub.get_subscription_count() > 0)
     raising = [1.0, 0.0, 0.0, 0.0]
 
@@ -928,7 +928,7 @@ def test_early_dump_spin_stall_is_possibly_beached(system):
     raise_arms = s.routines['raise_arms']
     s.until(lambda: raise_arms.goal is not None, timeout=10)
     assert spin.goal is None
-    assert raise_arms.request.target_position == 0.6
+    assert raise_arms.request.height == 0.4
     raise_arms.finish()
     s.until(lambda: spin.goal is not None, timeout=10)
     spin.finish(success=False, result=Spin.Result(outcome='STALLED'))
@@ -948,7 +948,7 @@ def test_estop_while_dumping_stops_the_drums(system):
     raise_arms = s.routines['raise_arms']
     s.until(lambda: raise_arms.goal is not None, timeout=10)
     assert spin.goal is None
-    assert raise_arms.request.target_position == 0.6
+    assert raise_arms.request.height == 0.4
     raise_arms.finish()
     s.until(lambda: spin.goal is not None, timeout=10)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))

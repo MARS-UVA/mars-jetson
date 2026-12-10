@@ -20,10 +20,8 @@ from .state import State
 from ..outcomes import Outcome
 
 
-# Normalized actuator position for dumping; 1.0 is fully lowered and smaller
-# values are higher. Placeholder until the dumping height is measured: this is
-# the height BrunoDig already raises to.
-DUMP_ARM_TARGET = 0.6
+# Placeholder dumping height matching BrunoDig's 0.6 actuator extension.
+DUMP_ARM_HEIGHT = 0.4
 
 DRUMS = {'front': (True, False), 'back': (False, True), 'both': (True, True)}
 
@@ -31,7 +29,7 @@ DRUMS = {'front': (True, False), 'back': (False, True), 'both': (True, True)}
 class BrunoEarlyDump(State):
     outcomes = frozenset({Outcome.EARLY_DUMP_SUCCESS, Outcome.POSSIBLY_BEACHED, Outcome.FAILED})
 
-    def __init__(self, berm_goal, *, arm_target=DUMP_ARM_TARGET, turn_angle=math.pi / 2,
+    def __init__(self, berm_goal, *, arm_height=DUMP_ARM_HEIGHT, turn_angle=math.pi / 2,
                  drums='both', drum_speed=1.0, dump_time_sec=4.0):
         if drums not in DRUMS:
             raise ValueError(f'drums must be one of {tuple(DRUMS)}')
@@ -39,11 +37,11 @@ class BrunoEarlyDump(State):
             raise ValueError('dump_time_sec must be between 3 and 5 seconds')
         if not 0.0 < drum_speed <= 1.0:
             raise ValueError('drum_speed must be in (0, 1]')
-        if not 0.0 <= arm_target <= 1.0:
-            raise ValueError('arm_target must be a normalized position in [0, 1]')
+        if not 0.0 <= arm_height <= 1.0:
+            raise ValueError('arm_height must be a normalized height in [0, 1]')
         if not math.isfinite(turn_angle) or not 0 < abs(turn_angle) < math.pi:
             raise ValueError('turn_angle must be non-zero and less than a half turn')
-        self.arm_target = arm_target
+        self.arm_height = arm_height
         self.turn_angle = turn_angle
         self.front_drum, self.back_drum = DRUMS[drums]
         self.drum_speed = drum_speed
@@ -99,7 +97,7 @@ class BrunoEarlyDump(State):
     # Steps.
 
     def raise_arms(self, done):
-        goal = RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, target_position=self.arm_target)
+        goal = RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, height=self.arm_height)
         self.dispatch(goal, lambda outcome: done(None if outcome == 'SUCCESS' else Outcome.FAILED))
 
     def empty_drums(self, done):

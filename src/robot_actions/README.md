@@ -27,7 +27,8 @@ on other backends. A standalone worker accepts an `odom_topic` parameter.
 Spin goals use radians. `index: 0` requests a relative turn, and `index: 1`
 requests an absolute heading. Set `frame_id` to use a different frame
 such as `map`. The worker resolves it through TF and aborts without turning
-if the transform is unavailable.
+if the transform is unavailable. Set `speed` to a positive angular speed in
+rad/s. The command stays constant during the turn and defaults to 0.4 rad/s.
 It publishes angular velocity
 on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
 outcome and reports the signed angle it measured. The shared velocity mux
@@ -76,9 +77,10 @@ mission to abort with `ESTOP`.
 ## RaiseArms
 
 Startup launches `/raise_arms`. It accepts Bruno (`index: 0`) and a normalized
-target from 0 to 1, with lower values corresponding to higher arm positions.
-It uses fresh `/position` feedback from `serial_msgs`, reports each arm's
-position, and stops each arm once it reaches the target. The manager selects
+`height` from 0 (fully lowered) to 1 (fully raised, the default). It uses fresh
+`/position` feedback from `serial_msgs` and reports each arm's extension. Each
+arm stops once its extension is at or below `1.0 - height` with a tolerance of
+`0.000001` for feedback rounding. The manager selects
 the worker's `/arm_drum_control/raise_arms` mux input. Success, cancellation,
 timeout, and feedback loss all end with zero commands.
 

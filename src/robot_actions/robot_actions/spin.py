@@ -20,7 +20,6 @@ from tf2_ros import Buffer, TransformException, TransformListener
 
 ODOM_TIMEOUT = 0.5
 TURN_TIMEOUT = 15.0
-TURN_SPEED = 0.4
 STALL_WINDOW = 3.0
 MIN_PROGRESS = math.radians(2.0)
 
@@ -75,7 +74,8 @@ class SpinServer(Node):
 
     def on_goal(self, request):
         if (self.busy or request.index not in (Spin.Goal.RELATIVE, Spin.Goal.ABSOLUTE)
-                or not math.isfinite(request.angle)):
+                or not math.isfinite(request.angle)
+                or not math.isfinite(request.speed) or request.speed <= 0.0):
             return GoalResponse.REJECT
         self.busy = True
         return GoalResponse.ACCEPT
@@ -146,7 +146,7 @@ class SpinServer(Node):
 
     def command_turn(self, direction):
         command = Twist()
-        command.angular.z = TURN_SPEED * direction
+        command.angular.z = self.goal.request.speed * direction
         self.velocity.publish(command)
 
     def finish(self, outcome):
