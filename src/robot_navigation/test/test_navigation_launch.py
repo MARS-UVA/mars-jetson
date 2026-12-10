@@ -97,6 +97,7 @@ def test_split_parameters_and_command_path(
     controller = parameters(nodes['controller_server'])
     planner = parameters(nodes['planner_server'])
     planner_params = planner['planner_server']['ros__parameters']
+    assert 'planner_plugins' not in planner_params
     assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == [
         planner_id]
     assert planner_params[planner_id]['plugin'] == plugin_type
@@ -226,13 +227,12 @@ def test_custom_configuration_directory(tmp_path):
     nodes = expanded_nodes(config_dir=str(config))
     planner = parameters(nodes['planner_server'])['planner_server']['ros__parameters']
     assert planner['LazyThetaStar']['smoothing_radius'] == 0.35
-    assert planner['GridBased']['tolerance'] == 0.35
 
 
 @pytest.mark.parametrize('sim_time', ['false', 'true'])
 def test_arena_override(sim_time):
     nodes = expanded_nodes(arena_name='another_arena', use_sim_time=sim_time)
-    arena = parameters(nodes['arena_markers_node'])['arena_markers_node']['ros__parameters']
+    arena = launch_overrides(nodes['arena_markers_node'])
     assert arena['arena_name'] == 'another_arena'
     assert arena['use_sim_time'] is (sim_time == 'true')
     assert set(nodes) == SERVERS | {'lifecycle_manager_navigation', 'arena_markers_node'}

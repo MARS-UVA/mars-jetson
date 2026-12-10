@@ -71,6 +71,9 @@ Launch arguments:
   [Known limitations](#known-limitations) for how RPP behaves with the current
   planner.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
+- `global_planner` selects `smoothed_lazy_theta_star` (default), `smac`, or
+  `theta_star`. The launch loads the selected plugin. `theta_star` requires the
+  `nav2_theta_star_planner` package.
 - `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.
 - `autostart`: defaults to `true` for the six managed Nav2 servers.
 - `enable_local_lidar`: defaults to `false`. When enabled, starts
