@@ -14,9 +14,10 @@ from robot_control_msgs.msg import RobotState
 from .arena_markers import ArenaMarkers
 from .child_operation import ChildOperation
 from .control_routing import ControlRouting
-from .operations import DumpOperation, DigOperation, NavigationOperation
+from .operations import DumpOperation, DigOperation, NavigationOperation, SpinOperation
 from .machine_runner import MachineRunner
 from .machines import MACHINES
+from .machines.spin_test import SpinTestClockwiseMachine, SpinTestMachine
 from .outcomes import Outcome
 from .state_io import StateIO
 
@@ -58,6 +59,11 @@ class StateManager(Node):
             operation.goal_type: operation for operation in self.operations.values()
         }
         self.machines = dict(MACHINES)
+        if self.declare_parameter('enable_spin_test', False).value:
+            spin = SpinOperation(self)
+            self.operations_by_goal_type[spin.goal_type] = spin
+            self.machines['spin_test'] = SpinTestMachine
+            self.machines['spin_test_cw'] = SpinTestClockwiseMachine
         self.action_server = ActionServer(
             self, ManageRobot, 'manage_robot',
             goal_callback=self.on_goal, cancel_callback=self.on_cancel,
@@ -267,7 +273,7 @@ class StateManager(Node):
 
     def destroy_node(self):
         self.action_server.destroy()
-        for state in self.operations.values():
+        for state in self.operations_by_goal_type.values():
             state.client.destroy()
         return super().destroy_node()
 

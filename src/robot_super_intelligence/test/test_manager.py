@@ -21,6 +21,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
+from robot_action_interfaces.action import Spin
 from robot_control_msgs.msg import RobotState
 from std_msgs.msg import Float64MultiArray, String
 from std_srvs.srv import SetBool
@@ -85,11 +86,17 @@ class Routine(Node):
 def system(request):
     rclpy.init(args=['--ros-args', '-r', f'__ns:=/manager_test_{next(NAMESPACES)}'])
     executor = SingleThreadedExecutor()
-    manager = StateManager(parameter_overrides=[Parameter('source_transition_sec', value=0.06)])
+    enable_spin = getattr(request, 'param', False)
+    manager = StateManager(parameter_overrides=[
+        Parameter('source_transition_sec', value=0.06),
+        Parameter('enable_spin_test', value=enable_spin),
+    ])
     client_node = Node('manager_test_client')
     routines = {ManageRobot.Goal.DIG: Routine('dig', Dig),
                 ManageRobot.Goal.DUMP: Routine('dump', Dump),
                 ManageRobot.Goal.NAVIGATE: Routine('navigate_to_pose', NavigateToPose)}
+    if enable_spin:
+        routines['spin'] = Routine('robot_spin', Spin)
     nodes = [manager, client_node, *routines.values()]
     for node in nodes:
         executor.add_node(node)
@@ -101,6 +108,9 @@ def system(request):
                   *ros_args, '-r', '__node:=command_mux', '-r', 'cmd_vel_out:=cmd_vel']
     for source in ('teleop', 'navigation', 'dig', 'dump', 'state'):
         twist_args.extend(['-p', f'topics.{source}.timeout:=0.05'])
+    if enable_spin:
+        twist_args.extend(['-p', 'topics.spin.topic:=cmd_vel/spin',
+                           '-p', 'topics.spin.timeout:=0.05', '-p', 'topics.spin.priority:=50'])
     twist_args.extend(['-p', 'topics.stop.timeout:=0.01'])
     with open(config, encoding='utf-8') as config_file:
         arm_config = yaml.safe_load(config_file)['/**/arm_drum_mux']['ros__parameters']
@@ -169,7 +179,7 @@ def system(request):
     request.addfinalizer(cleanup)
     until(lambda: action.server_is_ready() and estop.service_is_ready()
           and manager.control.mux.service_is_ready()
-          and all(state.client.server_is_ready() for state in manager.operations.values())
+          and all(state.client.server_is_ready() for state in manager.operations_by_goal_type.values())
           )
     marker_pub = client_node.create_publisher(MarkerArray, '/arena/markers', 1)
     construction = Marker(ns='Construction zone', id=4, type=Marker.LINE_STRIP)
@@ -612,6 +622,50 @@ def test_unknown_operation_is_rejected(system):
     clear(system)
     assert not system.send(operation=99).accepted
     assert not system.manager.busy
+
+
+def test_spin_test_is_disabled_by_default(system):
+    clear(system)
+    assert not system.send('spin_test').accepted
+
+
+@pytest.mark.parametrize('system', [True], indirect=True)
+@pytest.mark.parametrize('stop, status, outcome', [
+    ('success', GoalStatus.STATUS_SUCCEEDED, 'SPIN_SUCCESS'),
+    ('cancel', GoalStatus.STATUS_CANCELED, 'CANCELED'),
+    ('estop', GoalStatus.STATUS_ABORTED, 'ESTOP'),
+])
+def test_spin_test_routes_velocity_and_stops(system, stop, status, outcome):
+    s = system
+    publisher = s.node.create_publisher(Twist, 'cmd_vel/spin', 10)
+    s.until(lambda: publisher.get_subscription_count() > 0)
+    clear(s)
+    goal = s.send('spin_test', limit=20)
+    assert goal.accepted
+    spin = s.routines['spin']
+    s.until(lambda: spin.goal is not None)
+    assert spin.request.angle == pytest.approx(1.57079632679)
+
+    def velocity_forwarded():
+        if any(cmd.angular.z == 0.4 for cmd in s.velocities):
+            return True
+        publisher.publish(Twist(angular=Vector3(z=0.4)))
+        return False
+
+    s.until(velocity_forwarded)
+    if stop == 'success':
+        spin.finish()
+    else:
+        if stop == 'cancel':
+            s.until(goal.cancel_goal_async().done)
+        else:
+            assert s.call(s.estop, True).success
+        s.until(lambda: spin.goal.is_cancel_requested)
+        spin.finish(canceled=True)
+    response = result(s, goal)
+    assert response.status == status
+    assert response.result.outcome == outcome
+    s.until(lambda: s.velocities and s.velocities[-1].angular.z == 0.0)
 
 
 @pytest.mark.parametrize('marker_shift', [0.0, 0.5])

@@ -4,7 +4,7 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
@@ -73,14 +73,34 @@ def generate_launch_description():
     )
     control_config = os.path.join(
         get_package_share_directory('robot_super_intelligence'), 'config', 'control.yaml')
-    command_mux = Node(
-        package='twist_mux',
-        executable='twist_mux',
-        name='command_mux',
-        remappings=[('cmd_vel_out', 'cmd_vel')],
-        parameters=[control_config],
+    is_gazebo = PythonExpression([
+        "'", LaunchConfiguration('robot_backend', default='serial'), "' == 'gazebo'",
+    ])
+
+    def launch_command_mux(context):
+        parameters = [control_config]
+        if IfCondition(is_gazebo).evaluate(context):
+            parameters.append({
+                'topics.spin.topic': 'cmd_vel/spin',
+                'topics.spin.timeout': 0.5,
+                'topics.spin.priority': 50,
+            })
+        return [Node(
+            package='twist_mux',
+            executable='twist_mux',
+            name='command_mux',
+            remappings=[('cmd_vel_out', 'cmd_vel')],
+            parameters=parameters,
+            output='screen',
+            respawn=True,
+        )]
+
+    spin = Node(
+        package='robot_actions',
+        executable='spin',
+        name='robot_spin',
+        condition=IfCondition(is_gazebo),
         output='screen',
-        respawn=True,
     )
     with open(control_config, encoding='utf-8') as config_file:
         arm_config = yaml.safe_load(config_file)['/**/arm_drum_mux']['ros__parameters']
@@ -97,7 +117,9 @@ def generate_launch_description():
         package='robot_super_intelligence',
         executable='state_manager',
         name='robot_super_intelligence',
-        parameters=[control_config],
+        parameters=[control_config, {
+            'enable_spin_test': ParameterValue(is_gazebo, value_type=bool),
+        }],
         output='screen',
         respawn=True,
     )
@@ -210,7 +232,8 @@ def generate_launch_description():
         dig,
         dump,
         controller,
-        command_mux,
+        OpaqueFunction(function=launch_command_mux),
+        spin,
         arm_drum_mux,
         state_manager,
         gstreamer,

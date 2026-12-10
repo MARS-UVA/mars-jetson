@@ -7,6 +7,7 @@ This package hosts ROS 2 action servers for robot-specific operations.
 | `/dig` | `autonomy_msgs/action/Dig` | `dig_node` |
 | `/dump` | `autonomy_msgs/action/Dump` | `dump_node` |
 | `/raise_arms` | `robot_action_interfaces/action/RaiseArms` | `raise_arms` |
+| `/robot_spin` | `robot_action_interfaces/action/Spin` | `spin` |
 
 Normal robot startup launches Dig and Dump. The servers use `rclpy` to run
 their selected robot routines and send feedback. Dig reads `/position`
@@ -18,6 +19,51 @@ their selected robot routines and send feedback. Dig reads `/position`
 Run `python3 -m pytest -q src/robot_actions/test` from a sourced, built Jazzy
 workspace to check the routines and their action lifecycle with mocked ROS
 objects. The tests run without Gazebo or hardware.
+
+The Spin worker reads yaw from `/ground_truth/odom` (`nav_msgs/msg/Odometry`
+by default, configurable through `odom_topic`) and publishes angular velocity
+on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
+outcome and reports the signed angle it measured. Gazebo startup adds the
+worker and its velocity mux input for the supervised `spin_test` mission.
+
+## Test Spin in Gazebo
+
+From the Jazzy dev container, start the simulation:
+
+```bash
+./deploy.sh robot_backend:=gazebo
+```
+
+After the robot has spawned, run from a second terminal in the same container:
+
+```bash
+source setup_terminal.sh
+ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
+  '{operation: 3, machine_name: spin_test, time_limit_sec: 20.0}' --feedback
+```
+
+In clear space, expect a counterclockwise turn of about 90 degrees with zero
+commanded forward velocity at a constant 0.4 rad/s yaw command, followed by
+`SPIN_SUCCESS`. To watch measured yaw
+while the goal runs, use another sourced terminal:
+
+```bash
+ros2 topic echo /robot_spin/_action/feedback --field feedback.turned_angle
+```
+
+For a drift check, run these from a sourced terminal with E-stop clear. Each
+command runs one goal and prints the maximum XY displacement from its starting
+position and the settled yaw one second after the result.
+
+```bash
+python3 scripts/measure_spin.py
+python3 scripts/measure_spin.py --clockwise
+```
+
+To check the stop path, send another goal and call `/robot_state/estop`
+with `{data: true}` while it's turning. Expect the robot to stop and the
+mission to abort with `ESTOP`.
 
 The `raise_arms` stub uses `robot_action_interfaces` for its message contract,
 rejects every goal, and has no command publishers or sensor subscriptions.

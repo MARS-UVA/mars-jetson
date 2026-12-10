@@ -7,6 +7,7 @@ from action_msgs.msg import GoalStatus
 from autonomy_msgs.action import Dig, Dump
 from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 from rclpy.action import ActionClient
+from robot_action_interfaces.action import Spin
 from robot_control_msgs.msg import RobotState
 
 from .outcomes import Outcome
@@ -85,3 +86,14 @@ class DumpOperation(Operation):
     def valid(self, goal):
         return goal.index in (
             Dump.Goal.BRUNO_INDEX, Dump.Goal.FRONTLOADER_INDEX, Dump.Goal.GROUND_DRUM_INDEX)
+
+
+class SpinOperation(Operation):
+    goal_type = Spin.Goal
+    source = 'spin'
+
+    def __init__(self, node):
+        self.client = ActionClient(node, Spin, 'robot_spin')
+
+    def valid(self, goal):
+        return math.isfinite(goal.angle)

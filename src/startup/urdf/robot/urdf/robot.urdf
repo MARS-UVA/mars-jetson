@@ -106,7 +106,7 @@
     </collision>
   </link>
   <joint name="front_left_wheel_joint" type="continuous">
-    <origin xyz="0.23495 -0.2159 0.04445" rpy="-1.5708 -0 1.5708"/>
+    <origin xyz="0.23495 -0.2159 0.0508" rpy="-1.5708 -0 1.5708"/>
     <parent link="frame_assembly"/>
     <child link="front_left_wheel"/>
     <axis xyz="0 0 -1"/>

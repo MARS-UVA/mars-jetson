@@ -10,6 +10,7 @@
   <exec_depend>action_msgs</exec_depend>
   <exec_depend>autonomy_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
   <exec_depend>robot_action_interfaces</exec_depend>
   <exec_depend>robot_control_msgs</exec_depend>
   <exec_depend>serial_msgs</exec_depend>
