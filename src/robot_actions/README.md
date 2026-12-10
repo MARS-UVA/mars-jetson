@@ -27,8 +27,9 @@ on other backends. A standalone worker accepts an `odom_topic` parameter.
 Spin goals use radians. `index: 0` requests a relative turn, and `index: 1`
 requests an absolute heading. Set `frame_id` to use a different frame
 such as `map`. The worker resolves it through TF and aborts without turning
-if the transform is unavailable. Set `speed` to a positive angular speed in
-rad/s. The command stays constant during the turn and defaults to 0.4 rad/s.
+if the transform is unavailable. The `/robot_spin` node's `speed` parameter
+sets the positive angular speed in rad/s and defaults to 0.4. The worker reads
+it when it accepts a goal and commands that speed throughout the turn.
 It publishes angular velocity
 on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
 outcome and reports the signed angle it measured. The shared velocity mux
@@ -47,13 +48,14 @@ After the robot has spawned, run from a second terminal in the same container:
 
 ```bash
 source setup_terminal.sh
+ros2 param set /robot_spin speed 0.3
 ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
   '{operation: 3, machine_name: spin_test, time_limit_sec: 20.0}' --feedback
 ```
 
 In clear space, expect a counterclockwise turn of about 90 degrees with zero
-commanded forward velocity at a constant 0.4 rad/s yaw command, followed by
+commanded forward velocity at a constant 0.3 rad/s yaw command, followed by
 `SPIN_SUCCESS`. To watch measured yaw
 while the goal runs, use another sourced terminal:
 

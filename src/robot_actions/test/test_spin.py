@@ -21,7 +21,8 @@ def server(monkeypatch):
         velocity=Mock(), result=Mock(), get_logger=Mock(), odom_received=20.0,
         yaw=0.0, odom_frame='odom', previous_yaw=0.0, turned_angle=0.0, started=19.0,
         target_angle=None, progress_error=math.pi / 2, progress_time=19.0,
-        tf_buffer=Mock(),
+        tf_buffer=Mock(), busy=False, turn_speed=0.4,
+        get_parameter=Mock(return_value=SimpleNamespace(value=0.4)),
     )
     node.command_turn = lambda error: SpinServer.command_turn(node, error)
     node.finish = lambda outcome: SpinServer.finish(node, outcome)
@@ -32,7 +33,9 @@ def server(monkeypatch):
 @pytest.mark.parametrize('direction', [1, -1])
 def test_turn_crosses_yaw_wrap_and_reports_signed_turn(server, direction):
     server.goal.request.angle *= direction
-    server.goal.request.speed = 0.3
+    server.get_parameter.return_value.value = 0.3
+    assert SpinServer.on_goal(server, server.goal.request) == GoalResponse.ACCEPT
+    server.get_parameter.assert_called_once_with('speed')
     server.previous_yaw = math.radians(170 * direction)
     server.yaw = math.radians(-170 * direction)
     SpinServer.tick(server)
@@ -41,7 +44,8 @@ def test_turn_crosses_yaw_wrap_and_reports_signed_turn(server, direction):
     assert command.linear.x == 0.0
     assert command.angular.z == 0.3 * direction
 
-    # Keep the same speed near the target.
+    # Keep the accepted speed near the target, even after a parameter change.
+    server.get_parameter.return_value.value = 0.5
     server.yaw = math.radians(-101 * direction)
     SpinServer.tick(server)
     assert server.velocity.publish.call_args.args[0].angular.z == 0.3 * direction
@@ -67,9 +71,9 @@ def test_slow_progress_near_goal_is_not_a_stall(server):
 
 
 @pytest.mark.parametrize('speed', [0.0, -0.1, math.inf, math.nan])
-def test_invalid_spin_speed_is_rejected(speed):
-    server = SimpleNamespace(busy=False)
-    assert SpinServer.on_goal(server, Spin.Goal(speed=speed)) == GoalResponse.REJECT
+def test_invalid_spin_speed_is_rejected(server, speed):
+    server.get_parameter.return_value.value = speed
+    assert SpinServer.on_goal(server, Spin.Goal()) == GoalResponse.REJECT
 
 
 def test_absolute_goal_uses_shortest_turn_across_yaw_wrap(server):

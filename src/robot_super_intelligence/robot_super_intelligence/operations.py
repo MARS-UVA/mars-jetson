@@ -96,7 +96,7 @@ class SpinOperation(Operation):
         self.client = ActionClient(node, Spin, 'robot_spin')
 
     def valid(self, goal):
-        return math.isfinite(goal.angle) and math.isfinite(goal.speed) and goal.speed > 0.0
+        return math.isfinite(goal.angle)
 
 
 class RaiseArmsOperation(Operation):

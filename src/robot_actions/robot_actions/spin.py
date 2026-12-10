@@ -44,6 +44,7 @@ class SpinServer(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         odom_topic = self.declare_parameter('odom_topic', '/ground_truth/odom').value
+        self.declare_parameter('speed', 0.4)
         self.create_subscription(Odometry, odom_topic, self.on_odometry, qos_profile_sensor_data)
         self.velocity = self.create_publisher(Twist, 'cmd_vel/spin', 1)
         self.server = ActionServer(
@@ -74,9 +75,13 @@ class SpinServer(Node):
 
     def on_goal(self, request):
         if (self.busy or request.index not in (Spin.Goal.RELATIVE, Spin.Goal.ABSOLUTE)
-                or not math.isfinite(request.angle)
-                or not math.isfinite(request.speed) or request.speed <= 0.0):
+                or not math.isfinite(request.angle)):
             return GoalResponse.REJECT
+        speed = self.get_parameter('speed').value
+        if not math.isfinite(speed) or speed <= 0.0:
+            self.get_logger().error('Spin speed must be positive and finite')
+            return GoalResponse.REJECT
+        self.turn_speed = speed
         self.busy = True
         return GoalResponse.ACCEPT
 
@@ -146,7 +151,7 @@ class SpinServer(Node):
 
     def command_turn(self, direction):
         command = Twist()
-        command.angular.z = self.goal.request.speed * direction
+        command.angular.z = self.turn_speed * direction
         self.velocity.publish(command)
 
     def finish(self, outcome):
