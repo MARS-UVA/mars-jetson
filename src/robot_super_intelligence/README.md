@@ -116,66 +116,14 @@ These tests use mock child action servers and exercise goal validation,
 completion, cancellation, and mux handoff without starting Gazebo or hardware.
 
 Use an `ActionStep` when the state just needs to build an action goal and report
-an outcome. See DigTraverseDump for a mission that runs through the existing
-dispatcher without a `StateIO` scope. Other machines use the class-based
-states under `states/`. To add one, subclass `State`, export it from
+an outcome. See DigTraverseDump for an example. Other machines use the
+class-based states under `states/`. To add one, subclass `State`, export it from
 `states/__init__.py`, and add it to the machine's `state_types` and explicit
 `transitions`. `start()` is abstract: incomplete states cannot be instantiated.
 Require configuration in the constructor rather than accepting missing arguments.
 Traversal states inherit `Traverse`, provide a destination callable, and declare a
 `success_outcome`. If a previously valid destination disappears during a run,
 they report `FAILED`.
-
-### Topics, timers, and outputs from a state (`state_io.py`)
-
-States that need ROS directly override `setup(self, io)`. The manager calls it
-once per run, before any state starts, with that run's `StateIO`:
-
-```python
-def setup(self, io):
-    self.io = io
-    self.position = io.subscribe(Position, 'position')        # .value, .age()
-    self.status = io.publisher(String, 'early_dump/status')   # ordinary topics only
-
-def start(self, dispatch, on_complete):
-    def ready(lease, error):
-        if error is not None:
-            on_complete(Outcome.FAILED)
-            return
-        started = self.io.now()
-        def tick():
-            if self.io.now() - started >= 4.0:
-                lease.release(lambda: on_complete(Outcome.DUMP_SUCCESS))
-            else:
-                lease.arm(front_drum=-1.0)
-        self.io.timer(0.1, tick)
-    self.io.acquire_outputs(ready)
-```
-
-- `subscribe` and `publisher` work only inside `setup`, so connections exist
-  before they are needed and nothing accumulates across cycles. Everything is
-  destroyed when the run finishes.
-- `publisher` refuses topics that reach the robot outputs (`cmd_vel*`,
-  `arm_drum_control*`, `arm_drum_controller*`, `base_controller*`, and the
-  configured routing and lock topics).
-- `timer` belongs to the running state and stops when it calls `on_complete` or
-  is canceled.
-- `acquire_outputs` asks for the outputs. The grant goes through
-  `ControlRouting.select('state')`, the same lock, drain, and mux switch used for
-  dispatched actions, onto the `cmd_vel/state` and `arm_drum_control/state`
-  inputs. `lease.arm(...)` and `lease.drive(linear, angular)` then reach the
-  robot. `lease.release(on_released)` sends zeros and locks the outputs again.
-- Cancel, E-stop, deadline, and shutdown revoke the lease: zeros are sent, the
-  state's timers stop, and further lease commands are ignored. A lease left held
-  when a state completes is released before the machine advances.
-- A dispatched operation and a lease never run together; the second one gets
-  `CHILD_BUSY` or an error.
-- If a lease receives no command for `state_command_timeout_sec` (0.5 s), zeros
-  are sent until commands resume, because the arm/drum controller has no timeout.
-- An exception in a state's subscription, timer, or lease callback fails the run.
-
-`test/fake_io.py` provides `FakeIO` for testing states without ROS: feed
-messages, grant or deny leases, and advance time to fire timers.
 
 Standalone ROS operations are separate adapters in `operations.py`. They own
 `client`, `valid(request)`, `send_goal(request, feedback, on_response)`, `source`,
@@ -216,17 +164,18 @@ No action-interface change is needed. Empty or unknown machine names are rejecte
 Starting at the berm centre facing the wall with full drums, it raises both
 arms to `DUMP_ARM_TARGET` through the supervised `RaiseArms` action, turns `turn_angle`
 (+90 degrees by default), spins the drums in the dump direction for
-`dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
-heading. The supervised `EmptyDrums` action runs the selected drums without
-commanding translation and stops them before the return turn. Both turns use the supervised
-`robot_action_interfaces/action/Spin` action with an absolute odometry yaw.
-The first goal offsets the yaw measured just before the turn. The return
-goal uses that saved yaw.
+`dump_time_sec` (3-5 s, default 4), stops them, and returns to the berm's
+wall-facing heading. The supervised `EmptyDrums` action runs the selected
+drums without commanding translation and stops them before the return turn.
+Both turns use absolute `robot_action_interfaces/action/Spin` goals.
+The berm marker defines the wall-facing heading. The first turn targets
+the sideways heading, and the return turn targets the wall-facing heading.
+Both goals carry the marker frame, which Spin resolves against its odometry frame.
 
 - `EARLY_DUMP_SUCCESS`: every step finished.
 - `POSSIBLY_BEACHED`: the Spin worker stalled or timed out.
-- `FAILED`: missing odometry at startup or during Spin, missing arm feedback,
-  an arm timeout, or unavailable outputs or Spin results.
+- `FAILED`: the berm heading could not be resolved, Spin lost odometry,
+  or an arm or drum operation failed.
 
 `DUMP_ARM_TARGET` (0.6) is a placeholder until the dumping height is measured.
 Launch Gazebo with RTAB-Map and Nav2 enabled. The test navigates to the

@@ -33,9 +33,6 @@ def test_robot_launch_uses_manager_and_shared_command_mux(backend):
     spin._perform_substitutions(context)
     spin_params = yaml.safe_load(Path(spin._Node__expanded_parameter_arguments[0][0]).read_text())
     assert next(iter(spin_params.values()))['ros__parameters']['odom_topic'] == expected_odom
-    manager = nodes[executables.index(('robot_super_intelligence', 'state_manager'))]
-    manager._perform_substitutions(context)
-    assert ('spin/odom', expected_odom) in manager.expanded_remapping_rules
     command_mux = next(node for node, executable in zip(nodes, executables)
                        if executable == ('twist_mux', 'twist_mux'))
     command_mux._perform_substitutions(context)

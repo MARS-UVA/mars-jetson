@@ -10,7 +10,6 @@ class Machine:
     """Execute the states and transitions supplied by a concrete machine."""
 
     success_outcomes = frozenset()
-    uses_state_io = True
 
     @classmethod
     def valid(cls, request, arena_markers=None):
@@ -34,10 +33,6 @@ class Machine:
         self.result = None
         self.done = False
         self.state.enter()
-
-    def bind(self, io):
-        """Give every state its ROS access through setup(io) before the run starts."""
-        io.run_setup(self.states.values())
 
     @property
     def state(self):

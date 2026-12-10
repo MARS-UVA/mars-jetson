@@ -3,7 +3,7 @@
 import math
 import time
 
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import Pose, Quaternion, Twist
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
@@ -12,7 +12,10 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.task import Future
+from rclpy.time import Time
 from robot_action_interfaces.action import Spin
+from tf2_geometry_msgs import do_transform_pose
+from tf2_ros import Buffer, TransformException, TransformListener
 
 
 ODOM_TIMEOUT = 0.5
@@ -22,13 +25,25 @@ STALL_WINDOW = 3.0
 MIN_PROGRESS = math.radians(2.0)
 
 
+def yaw_of(orientation):
+    q = orientation
+    length = math.hypot(q.x, q.y, q.z, q.w)
+    if not math.isfinite(length) or length == 0.0:
+        return None
+    x, y, z, w = (value / length for value in (q.x, q.y, q.z, q.w))
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
 class SpinServer(Node):
     def __init__(self):
         super().__init__('robot_spin')
         self.busy = False
         self.goal = None
         self.yaw = None
+        self.odom_frame = ''
         self.odom_received = None
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         odom_topic = self.declare_parameter('odom_topic', '/ground_truth/odom').value
         self.create_subscription(Odometry, odom_topic, self.on_odometry, qos_profile_sensor_data)
         self.velocity = self.create_publisher(Twist, 'cmd_vel/spin', 1)
@@ -38,13 +53,25 @@ class SpinServer(Node):
         self.create_timer(0.1, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def on_odometry(self, message):
-        q = message.pose.pose.orientation
-        length = math.hypot(q.x, q.y, q.z, q.w)
-        if not math.isfinite(length) or length == 0.0:
+        yaw = yaw_of(message.pose.pose.orientation)
+        if yaw is None:
             return
-        x, y, z, w = (value / length for value in (q.x, q.y, q.z, q.w))
-        self.yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+        self.yaw = yaw
+        self.odom_frame = message.header.frame_id
         self.odom_received = time.monotonic()
+
+    def absolute_yaw_in_odometry(self, request):
+        if not request.frame_id or request.frame_id == self.odom_frame:
+            return request.angle
+        if not self.odom_frame:
+            return None
+        try:
+            transform = self.tf_buffer.lookup_transform(self.odom_frame, request.frame_id, Time())
+        except TransformException as error:
+            self.get_logger().warning(f'Cannot transform Spin target: {error}')
+            return None
+        orientation = Quaternion(z=math.sin(request.angle / 2), w=math.cos(request.angle / 2))
+        return yaw_of(do_transform_pose(Pose(orientation=orientation), transform).orientation)
 
     def on_goal(self, request):
         if (self.busy or request.index not in (Spin.Goal.RELATIVE, Spin.Goal.ABSOLUTE)
@@ -86,7 +113,11 @@ class SpinServer(Node):
         if self.target_angle is None:
             self.target_angle = self.goal.request.angle
             if self.goal.request.index == Spin.Goal.ABSOLUTE:
-                delta = self.target_angle - self.yaw
+                yaw_goal = self.absolute_yaw_in_odometry(self.goal.request)
+                if yaw_goal is None:
+                    self.finish('FRAME_UNAVAILABLE')
+                    return
+                delta = yaw_goal - self.yaw
                 self.target_angle = math.atan2(math.sin(delta), math.cos(delta))
                 self.previous_yaw = self.yaw
             self.progress_error = abs(self.target_angle)

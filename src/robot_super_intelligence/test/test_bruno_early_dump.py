@@ -4,8 +4,8 @@ import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from geometry_msgs.msg import PoseStamped
 import pytest
-from nav_msgs.msg import Odometry
 from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 
 from robot_super_intelligence.machines import EarlyDumpTestMachine, MACHINES
@@ -14,37 +14,34 @@ from robot_super_intelligence.states import (
     BrunoEarlyDump, RunEnd, TraverseToCenterBerm, TraverseToConstruction,
 )
 
-from fake_io import FakeIO
 
-
-def start(*, odom=True, yaw=0.0, **kwargs):
-    io = FakeIO()
-    state = BrunoEarlyDump(**kwargs)
-    io.run_setup([state])
-    if odom:
-        odometry = Odometry()
-        odometry.header.frame_id = 'odom'
-        odometry.pose.pose.orientation.z = math.sin(yaw / 2)
-        odometry.pose.pose.orientation.w = math.cos(yaw / 2)
-        io.feed('spin/odom', odometry)
+def start(*, heading=0.0, **kwargs):
+    pose = None
+    if heading is not None:
+        pose = PoseStamped()
+        pose.header.frame_id = 'map'
+        pose.pose.orientation.z = math.sin(heading / 2)
+        pose.pose.orientation.w = math.cos(heading / 2)
+    sample = SimpleNamespace(pose=pose)
+    state = BrunoEarlyDump(lambda: sample.pose, **kwargs)
     dispatch = Mock()
-    outcomes = io.start(state, dispatch)
-    return SimpleNamespace(io=io, state=state, dispatch=dispatch, outcomes=outcomes)
+    outcomes = []
+    state.start(dispatch, outcomes.append)
+    return SimpleNamespace(sample=sample, state=state, dispatch=dispatch, outcomes=outcomes)
 
 
 def begin_turn(run):
     goal, complete = run.dispatch.call_args.args
     assert goal == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, target_position=0.6)
-    assert not run.io.lease_busy
     complete('SUCCESS')
     return turn_request(run)
 
 
 def turn_request(run):
-    assert run.io._lease is None
     goal, complete = run.dispatch.call_args.args
     assert isinstance(goal, Spin.Goal)
     assert goal.index == Spin.Goal.ABSOLUTE
+    assert goal.frame_id == 'map'
     assert run.dispatch.call_args.kwargs == dict(include_result=True)
     return goal, complete
 
@@ -52,21 +49,18 @@ def turn_request(run):
 @pytest.mark.parametrize('angle, measured', [(math.pi / 2, 1.61), (-math.pi / 2, -1.61)])
 def test_early_dump_dispatches_empty_drums_between_absolute_turns(angle, measured):
     yaw = math.radians(135)
-    run = start(yaw=yaw, turn_angle=angle, drums='front')
+    run = start(heading=yaw, turn_angle=angle, drums='front')
     goal, complete = begin_turn(run)
     assert goal.angle == pytest.approx(math.remainder(yaw + angle, math.tau))
-    assert run.io.arm_commands == []
 
     complete('SUCCESS', Spin.Result(success=True, turned_angle=measured, outcome='SUCCEEDED'))
     goal, complete = run.dispatch.call_args.args
     assert goal == EmptyDrums.Goal(index=EmptyDrums.Goal.BRUNO_INDEX, front_drum=True,
                                   duration_sec=4.0, speed=1.0)
-    assert not run.io.lease_busy
     complete('SUCCESS')
 
     goal, complete = turn_request(run)
     assert goal.angle == pytest.approx(yaw)
-    assert run.io.arm_commands == []
     complete('SUCCESS', Spin.Result(success=True, turned_angle=-measured, outcome='SUCCEEDED'))
     assert run.outcomes == [Outcome.EARLY_DUMP_SUCCESS]
 
@@ -82,26 +76,19 @@ def test_failed_turn_never_starts_the_drums(reason, expected):
     complete('CHILD_FAILED', Spin.Result(outcome=reason))
     assert run.outcomes == [expected]
     assert run.dispatch.call_count == 2
-    assert run.io.pending_acquire is None
 
 
-def test_missing_fresh_yaw_before_turn_fails():
-    run = start()
-    _, complete = run.dispatch.call_args.args
-    run.io.advance(0.7)
-    complete('SUCCESS')
+def test_fixed_berm_heading_is_used_throughout_the_maneuver():
+    run = start(heading=-math.pi / 2)
+    run.sample.pose = None
+    goal, _ = begin_turn(run)
+    assert goal.angle == pytest.approx(0.0)
+
+
+def test_missing_berm_heading_fails_without_moving():
+    run = start(heading=None)
     assert run.outcomes == [Outcome.FAILED]
-    assert run.dispatch.call_count == 1
-
-
-def test_missing_odometry_at_start_fails_without_moving():
-    run = start(odom=False)
-    run.io.advance(1.9)
-    assert run.outcomes == []
-    run.io.advance(0.2)
-    assert run.outcomes == [Outcome.FAILED]
-    assert run.io.pending_acquire is None
-    assert run.io.arm_commands == []
+    run.dispatch.assert_not_called()
 
 
 def test_raise_arms_failure_ends_before_the_turn():
@@ -128,7 +115,6 @@ def test_late_spin_result_after_cancel_starts_nothing():
     _, complete = begin_turn(run)
     run.state.cancel()
     complete('SUCCESS', Spin.Result(success=True, turned_angle=1.61, outcome='SUCCEEDED'))
-    assert run.io.pending_acquire is None
     assert run.dispatch.call_count == 2
     assert run.outcomes == []
 
@@ -136,11 +122,11 @@ def test_late_spin_result_after_cancel_starts_nothing():
 @pytest.mark.parametrize('kwargs', [
     dict(dump_time_sec=2.9), dict(dump_time_sec=5.1), dict(drums='middle'),
     dict(turn_angle=0.0), dict(turn_angle=math.pi), dict(arm_target=1.5),
-    dict(startup_timeout_sec=0.0),
+    dict(drum_speed=0.0),
 ])
 def test_invalid_configuration_is_rejected(kwargs):
     with pytest.raises(ValueError):
-        BrunoEarlyDump(**kwargs)
+        BrunoEarlyDump(lambda: None, **kwargs)
 
 
 @pytest.mark.parametrize('name', ['early_dump_test', 'early_dump_test_direct'])

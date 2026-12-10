@@ -7,15 +7,13 @@ drums, during one of the first few cycles of a run. In order, the state:
 2. rotates by ``turn_angle`` (+90 degrees by default);
 3. spins the drums in the dump direction for ``dump_time_sec`` (3-5 s);
 4. stops the drums;
-5. rotates back to the heading it started with.
+5. rotates back to the configured berm heading.
 
 All motion is dispatched through supervised actions.
 """
 
 import math
 
-from nav_msgs.msg import Odometry
-from rclpy.qos import qos_profile_sensor_data
 from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 
 from .state import State
@@ -33,23 +31,14 @@ DRUMS = {'front': (True, False), 'back': (False, True), 'both': (True, True)}
 class BrunoEarlyDump(State):
     outcomes = frozenset({Outcome.EARLY_DUMP_SUCCESS, Outcome.POSSIBLY_BEACHED, Outcome.FAILED})
 
-    def __init__(self, *,
-                 arm_target=DUMP_ARM_TARGET,
-                 turn_angle=math.pi / 2, drums='both', drum_speed=1.0, dump_time_sec=4.0,
-                 odom_topic='spin/odom', feedback_timeout_sec=0.5,
-                 control_period_sec=0.1, startup_timeout_sec=2.0):
+    def __init__(self, berm_goal, *, arm_target=DUMP_ARM_TARGET, turn_angle=math.pi / 2,
+                 drums='both', drum_speed=1.0, dump_time_sec=4.0):
         if drums not in DRUMS:
             raise ValueError(f'drums must be one of {tuple(DRUMS)}')
         if not 3.0 <= dump_time_sec <= 5.0:
             raise ValueError('dump_time_sec must be between 3 and 5 seconds')
         if not 0.0 < drum_speed <= 1.0:
             raise ValueError('drum_speed must be in (0, 1]')
-        positive = dict(feedback_timeout_sec=feedback_timeout_sec,
-                        control_period_sec=control_period_sec,
-                        startup_timeout_sec=startup_timeout_sec)
-        for name, value in positive.items():
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f'{name} must be positive and finite')
         if not 0.0 <= arm_target <= 1.0:
             raise ValueError('arm_target must be a normalized position in [0, 1]')
         if not math.isfinite(turn_angle) or not 0 < abs(turn_angle) < math.pi:
@@ -59,21 +48,12 @@ class BrunoEarlyDump(State):
         self.front_drum, self.back_drum = DRUMS[drums]
         self.drum_speed = drum_speed
         self.dump_time_sec = dump_time_sec
-        self.odom_topic = odom_topic
-        self.feedback_timeout_sec = feedback_timeout_sec
-        self.control_period_sec = control_period_sec
-        self.startup_timeout_sec = startup_timeout_sec
+        self.berm_goal = berm_goal
         self.enter()
-
-    def setup(self, io):
-        self.io = io
-        self.odom = io.subscribe(Odometry, self.odom_topic, qos=qos_profile_sensor_data)
 
     def enter(self):
         self.on_complete = None
         self.dispatch = None
-        self.loop = None
-        self.start_yaw = None
         self.finished = False
 
     def cancel(self):
@@ -85,27 +65,18 @@ class BrunoEarlyDump(State):
     def start(self, dispatch, on_complete):
         self.dispatch = dispatch
         self.on_complete = on_complete
-        waiting_since = self.io.now()
-
-        # Subscriptions start with the run, so odometry may not have arrived yet.
-        def check_odometry():
-            odom = self.fresh(self.odom)
-            if odom is not None and odom.header.frame_id:
-                self.stop_loop()
-                self.begin()
-            elif self.io.now() - waiting_since >= self.startup_timeout_sec:
-                self.stop_loop()
-                self.io.logger.error('BrunoEarlyDump needs current odometry to start')
-                self.finish(Outcome.FAILED)
-
-        self.run_loop(check_odometry)
-
-    def begin(self):
+        berm = self.berm_goal()
+        if berm is None:
+            self.finish(Outcome.FAILED)
+            return
+        q = berm.pose.orientation
+        wall_yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        frame = berm.header.frame_id
         self.steps = [
             self.raise_arms,
-            self.turn_sideways,
+            lambda done: self.rotate(math.remainder(wall_yaw + self.turn_angle, math.tau), frame, done),
             self.empty_drums,
-            lambda done: self.rotate(self.start_yaw, done),
+            lambda done: self.rotate(wall_yaw, frame, done),
         ]
         self.next_step()
 
@@ -123,7 +94,6 @@ class BrunoEarlyDump(State):
         if self.finished:
             return
         self.finished = True
-        self.stop_loop()
         self.on_complete(outcome)
 
     # Steps.
@@ -138,23 +108,7 @@ class BrunoEarlyDump(State):
             duration_sec=self.dump_time_sec, speed=self.drum_speed)
         self.dispatch(goal, lambda outcome: done(None if outcome == 'SUCCESS' else Outcome.FAILED))
 
-    def turn_sideways(self, done):
-        odom = self.fresh(self.odom)
-        if odom is None or not odom.header.frame_id:
-            self.io.logger.error('BrunoEarlyDump needs current odometry before turning')
-            done(Outcome.FAILED)
-            return
-        q = odom.pose.pose.orientation
-        norm = math.hypot(q.x, q.y, q.z, q.w)
-        if not math.isfinite(norm) or norm == 0.0:
-            self.io.logger.error('BrunoEarlyDump received an invalid odometry orientation')
-            done(Outcome.FAILED)
-            return
-        x, y, z, w = (value / norm for value in (q.x, q.y, q.z, q.w))
-        self.start_yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
-        self.rotate(math.remainder(self.start_yaw + self.turn_angle, math.tau), done)
-
-    def rotate(self, angle, done):
+    def rotate(self, angle, frame, done):
         def turned(outcome, result):
             if self.finished:
                 return
@@ -163,21 +117,7 @@ class BrunoEarlyDump(State):
                 return
 
             reason = result.outcome if result is not None else outcome
-            self.io.logger.warn(f'BrunoEarlyDump rotation failed: {reason}')
             done(Outcome.POSSIBLY_BEACHED if reason in ('STALLED', 'TIMED_OUT') else Outcome.FAILED)
 
-        self.dispatch(Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=angle), turned, include_result=True)
-
-    # Helpers.
-
-    def fresh(self, latest):
-        return latest.value if latest.age() <= self.feedback_timeout_sec else None
-
-    def run_loop(self, tick):
-        self.loop = self.io.timer(self.control_period_sec, tick)
-        tick()
-
-    def stop_loop(self):
-        if self.loop is not None:
-            self.loop.cancel()
-            self.loop = None
+        self.dispatch(Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=angle, frame_id=frame),
+                      turned, include_result=True)

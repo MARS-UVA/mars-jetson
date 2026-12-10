@@ -122,7 +122,6 @@ def generate_launch_description():
         executable='state_manager',
         name='robot_super_intelligence',
         parameters=[control_config],
-        remappings=[('spin/odom', spin_odom_topic)],
         output='screen',
         respawn=True,
     )

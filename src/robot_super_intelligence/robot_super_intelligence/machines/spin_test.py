@@ -12,7 +12,6 @@ from ..states.action_step import ActionStep
 
 class SpinTestMachine(Machine):
     angle = math.pi / 2
-    uses_state_io = False
     initial_state = 'Spin'
     end_state = 'RunEnd'
     success_outcomes = frozenset({Outcome.SPIN_SUCCESS})

@@ -128,58 +128,13 @@ def test_cleanup_exception_still_reports_completion_once():
     assert runner.done
 
 
-class ScopeRecorder:
-    """StateIO scope hooks that hold each completion until released."""
-
-    def __init__(self):
-        self.events = []
-        self.pending = []
-
-    def begin_scope(self):
-        self.events.append('begin')
-
-    def end_scope(self, then):
-        self.events.append('end')
-        self.pending.append(then)
-
-    def release(self):
-        self.pending.pop(0)()
-
-
-def test_each_state_runs_in_its_own_scope_and_advances_after_release():
-    states = {RunStart: State(Outcome.START_SUCCESS),
-              TraverseToConstruction: State(Outcome.CONSTRUCTION_REACHED),
-              RunEnd: State(Outcome.RUN_END)}
-    executor = Executor()
-    node = SimpleNamespace(executor=executor, get_logger=lambda: Mock())
-    io = ScopeRecorder()
-    runner = MachineRunner(node, RunStartMachine(10, states), Mock(), Mock(), io=io)
+def test_stop_ignores_a_queued_state_transition():
+    runner, executor, states = setup_runner(waiting=True)
     completed = Mock()
     runner.start(completed)
     executor.drain()
-    # RunStart finished, but its outputs are still being released.
-    assert io.events == ['begin', 'end']
-    assert runner.machine.current is RunStart
-    io.release()
-    executor.drain()
-    assert io.events == ['begin', 'end', 'begin', 'end']
-    assert runner.machine.current is TraverseToConstruction
-    io.release()
-    executor.drain()
-    io.release()
-    executor.drain()
-    completed.assert_called_once_with(Outcome.CONSTRUCTION_REACHED)
-
-
-def test_stop_during_a_pending_release_ignores_the_late_completion():
-    runner, executor, states = setup_runner()
-    io = ScopeRecorder()
-    runner.io = io
-    completed = Mock()
-    runner.start(completed)
-    executor.drain()
+    states[TraverseToConstruction].on_complete(Outcome.CONSTRUCTION_REACHED)
     runner.stop(Outcome.ESTOP)
-    io.release()
     executor.drain()
     completed.assert_called_once_with(Outcome.ESTOP)
     assert runner.machine.current is RunEnd

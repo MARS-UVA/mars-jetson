@@ -30,6 +30,6 @@ class EarlyDumpTestMachine(Machine):
         return cls(request.time_limit_sec, states={
             TraverseToConstruction: TraverseToConstruction(arena_markers.construction_goal),
             TraverseToCenterBerm: TraverseToCenterBerm(arena_markers.berm_goal),
-            BrunoEarlyDump: BrunoEarlyDump(),
+            BrunoEarlyDump: BrunoEarlyDump(arena_markers.berm_goal),
             RunEnd: RunEnd(),
         })

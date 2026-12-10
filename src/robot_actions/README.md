@@ -25,7 +25,9 @@ The Spin worker reads `nav_msgs/msg/Odometry`. Startup selects
 `/ground_truth/odom` in Gazebo and Point-LIO's `/aft_mapped_to_init`
 on other backends. A standalone worker accepts an `odom_topic` parameter.
 Spin goals use radians. `index: 0` requests a relative turn, and `index: 1`
-requests an absolute heading in the selected odometry frame.
+requests an absolute heading. Set `frame_id` to use a different frame
+such as `map`. The worker resolves it through TF and aborts without turning
+if the transform is unavailable.
 It publishes angular velocity
 on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
 outcome and reports the signed angle it measured. The shared velocity mux

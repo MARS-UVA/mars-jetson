@@ -1,5 +1,6 @@
 """Real ROS action delegation, E-stop, ownership, and cancellation races."""
 
+import math
 import time
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ import yaml
 import rclpy
 from action_msgs.msg import GoalStatus
 from autonomy_msgs.action import Dig, Dump, ManageRobot
-from geometry_msgs.msg import Point, Twist, Vector3
+from geometry_msgs.msg import Point, PoseStamped, Twist, Vector3
 from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.executors import SingleThreadedExecutor
@@ -23,12 +24,14 @@ from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
 from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
-from std_msgs.msg import Float64MultiArray, String
+from std_msgs.msg import Float64MultiArray
 from std_srvs.srv import SetBool
 from visualization_msgs.msg import Marker, MarkerArray
 
 from robot_super_intelligence.manager import StateManager
+from robot_super_intelligence.machine import Machine
 from robot_super_intelligence.outcomes import Outcome
+from robot_super_intelligence.states import BrunoEarlyDump, RunEnd
 
 
 NAMESPACES = count()
@@ -104,7 +107,7 @@ def system(request):
     logs = [tempfile.TemporaryFile(mode='w+t'), tempfile.TemporaryFile(mode='w+t')]
     twist_args = [str(Path(get_package_prefix('twist_mux')) / 'lib/twist_mux/twist_mux'),
                   *ros_args, '-r', '__node:=command_mux', '-r', 'cmd_vel_out:=cmd_vel']
-    for source in ('teleop', 'navigation', 'dig', 'dump', 'state', 'spin'):
+    for source in ('teleop', 'navigation', 'dig', 'dump', 'spin'):
         twist_args.extend(['-p', f'topics.{source}.timeout:=0.05'])
     twist_args.extend(['-p', 'topics.stop.timeout:=0.01'])
     with open(config, encoding='utf-8') as config_file:
@@ -420,9 +423,9 @@ def test_newer_estop_supersedes_pending_clear(system):
 def runner_factory(state):
     from robot_super_intelligence.machine_runner import MachineRunner
     from robot_super_intelligence.states import TraverseToConstruction
-    def factory(node, machine, dispatch, feedback, io=None):
+    def factory(node, machine, dispatch, feedback):
         machine.states[TraverseToConstruction] = state
-        return MachineRunner(node, machine, dispatch, feedback, io=io)
+        return MachineRunner(node, machine, dispatch, feedback)
     return factory
 
 
@@ -668,7 +671,6 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
         ManageRobot.Goal.DIG, ManageRobot.Goal.NAVIGATE, ManageRobot.Goal.DUMP)]
     s.until(lambda: dig.goal is not None)
     assert not nav.requested and not dump.requested
-    assert s.manager.run.io is None
     assert s.manager.run.state == 'Excavate'
     assert dig.request.index == routine_index
     # Read the latest published geometry after digging, not at parent acceptance.
@@ -815,86 +817,7 @@ def test_machine_can_be_registered_under_a_new_name_without_interface_changes(sy
     assert response.result.outcome == 'CONSTRUCTION_REACHED'
 
 
-# Machine states with direct ROS access through StateIO.
-
-from robot_super_intelligence.machine import Machine
-from robot_super_intelligence.states import RunEnd
-from robot_super_intelligence.states.state import State as BaseState
-
-
-class LeaseState(BaseState):
-    """Lease the outputs and stream a drum and drive command until told to finish."""
-
-    outcomes = frozenset({Outcome.CONSTRUCTION_REACHED, Outcome.FAILED})
-
-    def __init__(self, drum=0.5, linear=0.0, dispatch_while_held=False, motor_publisher=False):
-        self.drum = drum
-        self.linear = linear
-        self.dispatch_while_held = dispatch_while_held
-        self.motor_publisher = motor_publisher
-        self.dispatch_outcome = None
-
-    def setup(self, io):
-        self.io = io
-        self.input = io.subscribe(String, 'state_io_test/input')
-        self.status = io.publisher(String, 'state_io_test/status')
-        if self.motor_publisher:
-            io.publisher(Float64MultiArray, 'arm_drum_control/dump')
-
-    def enter(self):
-        self.lease = None
-        self.error = None
-        self.on_complete = None
-
-    def start(self, dispatch, on_complete):
-        self.on_complete = on_complete
-
-        def ready(lease, error):
-            self.lease, self.error = lease, error
-            if error is not None:
-                on_complete(Outcome.FAILED)
-                return
-
-            def tick():
-                lease.arm(front_drum=self.drum)
-                lease.drive(linear=self.linear)
-
-            self.io.timer(0.02, tick)
-            if self.dispatch_while_held:
-                dispatch(Dig.Goal(),
-                         lambda outcome: setattr(self, 'dispatch_outcome', outcome))
-
-        self.io.acquire_outputs(ready)
-
-    def finish(self, release=True):
-        if release:
-            self.lease.release(lambda: self.on_complete(Outcome.CONSTRUCTION_REACHED))
-        else:
-            self.on_complete(Outcome.CONSTRUCTION_REACHED)
-
-
-def register_lease_machine(s, state):
-    class LeaseMachine(Machine):
-        state_types = (LeaseState, RunEnd)
-        initial_state = LeaseState
-        end_state = RunEnd
-        success_outcomes = frozenset({Outcome.CONSTRUCTION_REACHED})
-        transitions = {
-            (LeaseState, Outcome.CONSTRUCTION_REACHED): RunEnd,
-            (LeaseState, Outcome.FAILED): RunEnd,
-        }
-
-        @classmethod
-        def from_goal(cls, request, arena_markers=None):
-            return cls(request.time_limit_sec, states={LeaseState: state, RunEnd: RunEnd()})
-
-    s.manager.machines['lease_test'] = LeaseMachine
-
-
-def leased_commands(s):
-    commands = []
-    s.node.create_subscription(Float64MultiArray, 'arm_drum_control/state', commands.append, 100)
-    return commands
+# BrunoEarlyDump end to end through the real muxes.
 
 
 def spin_for(s, seconds):
@@ -903,155 +826,11 @@ def spin_for(s, seconds):
         s.executor.spin_once(timeout_sec=0.01)
 
 
-DRUM = [0.0, 0.0, 0.5, 0.0]
-
-
-def test_state_lease_reaches_outputs_and_state_topics_work(system):
-    s = system
-    clear(s)
-    state = LeaseState(linear=0.2)
-    register_lease_machine(s, state)
-    status = []
-    s.node.create_subscription(String, 'state_io_test/status', status.append, 10)
-    goal = s.send('lease_test')
-    assert goal.accepted
-    s.until(lambda: s.arms and list(s.arms[-1].data) == DRUM)
-    s.until(lambda: s.velocities and s.velocities[-1].linear.x == pytest.approx(0.2))
-    assert s.manager.run.io.lease_busy
-    assert not s.manager.control.outputs_locked
-
-    source = s.node.create_publisher(String, 'state_io_test/input', 10)
-    s.until(lambda: source.get_subscription_count() > 0)
-    source.publish(String(data='hello'))
-    s.until(lambda: state.input.value is not None)
-    assert state.input.value.data == 'hello'
-    state.status.publish(String(data='spinning'))
-    s.until(lambda: status)
-
-    state.finish()
-    response = result(s, goal)
-    assert response.status == GoalStatus.STATUS_SUCCEEDED
-    assert response.result.outcome == 'CONSTRUCTION_REACHED'
-    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
-    s.until(lambda: s.velocities[-1].linear.x == 0.0)
-    assert s.manager.control.mode == RobotState.TELEOP
-    assert not s.manager.busy
-    # The run's subscription is destroyed with it.
-    s.until(lambda: source.get_subscription_count() == 0)
-
-
-@pytest.mark.parametrize('stop, status, outcome', [
-    ('estop', GoalStatus.STATUS_ABORTED, 'ESTOP'),
-    ('cancel', GoalStatus.STATUS_CANCELED, 'CANCELED'),
-    ('deadline', GoalStatus.STATUS_ABORTED, 'TIME_LIMIT_REACHED'),
-])
-def test_stopping_a_run_revokes_a_held_lease(system, stop, status, outcome):
-    s = system
-    clear(s)
-    state = LeaseState()
-    register_lease_machine(s, state)
-    commands = leased_commands(s)
-    goal = s.send('lease_test', limit=1.0 if stop == 'deadline' else 10.0)
-    s.until(lambda: s.arms and list(s.arms[-1].data) == DRUM)
-    if stop == 'estop':
-        assert s.call(s.estop, True).success
-    elif stop == 'cancel':
-        cancel = goal.cancel_goal_async()
-        s.until(cancel.done)
-    response = result(s, goal)
-    assert response.status == status
-    assert response.result.outcome == outcome
-    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
-    assert not state.lease.active
-    assert not s.manager.busy
-    # The state's timer is gone: nothing but zeros reaches its topic afterwards.
-    s.until(lambda: commands and list(commands[-1].data) == [0.0] * 4)
-    sent = len(commands)
-    spin_for(s, 0.2)
-    assert all(list(c.data) == [0.0] * 4 for c in commands[sent:])
-    assert list(s.arms[-1].data) == [0.0] * 4
-
-
-def test_cancel_while_the_lease_is_being_granted_never_unlocks(system):
-    s = system
-    clear(s)
-    state = LeaseState()
-    register_lease_machine(s, state)
-    goal = s.send('lease_test')
-    s.until(lambda: s.manager.run is not None and s.manager.run.io is not None
-            and s.manager.run.io.lease_busy)
-    assert state.lease is None
-    cancel = goal.cancel_goal_async()
-    unlocked = []
-    def watch():
-        if not s.manager.control.outputs_locked and s.manager.busy:
-            unlocked.append(True)
-        return cancel.done() and not s.manager.busy
-    s.until(watch)
-    assert result(s, goal).status == GoalStatus.STATUS_CANCELED
-    assert state.lease is None
-    assert not unlocked
-    assert not any(list(a.data) == DRUM for a in s.arms)
-
-
-def test_dispatch_is_refused_while_a_state_holds_the_lease(system):
-    s = system
-    clear(s)
-    state = LeaseState(dispatch_while_held=True)
-    register_lease_machine(s, state)
-    goal = s.send('lease_test')
-    s.until(lambda: state.dispatch_outcome is not None)
-    assert state.dispatch_outcome == 'CHILD_BUSY'
-    assert s.routines[ManageRobot.Goal.DIG].goal is None
-    assert state.lease.active
-    state.finish()
-    assert result(s, goal).status == GoalStatus.STATUS_SUCCEEDED
-
-
-def test_completing_without_releasing_still_zeroes_and_locks(system):
-    s = system
-    clear(s)
-    state = LeaseState()
-    register_lease_machine(s, state)
-    commands = leased_commands(s)
-    goal = s.send('lease_test')
-    s.until(lambda: s.arms and list(s.arms[-1].data) == DRUM)
-    state.finish(release=False)
-    response = result(s, goal)
-    assert response.status == GoalStatus.STATUS_SUCCEEDED
-    assert not state.lease.active
-    s.until(lambda: commands and list(commands[-1].data) == [0.0] * 4)
-    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
-    assert s.manager.control.mode == RobotState.TELEOP
-
-
-def test_states_cannot_publish_on_motor_topics(system):
-    s = system
-    clear(s)
-    register_lease_machine(s, LeaseState(motor_publisher=True))
-    goal = s.send('lease_test')
-    response = result(s, goal)
-    assert response.status == GoalStatus.STATUS_ABORTED
-    assert response.result.outcome == 'FAILED'
-    assert not s.manager.busy
-    assert not any(list(a.data) == DRUM for a in s.arms)
-
-
-# BrunoEarlyDump end to end through the real muxes.
-
-import math
-
-from nav_msgs.msg import Odometry
-
-from robot_super_intelligence.states import BrunoEarlyDump
-
-
-def publish_early_dump_odometry(s):
-    publisher = s.node.create_publisher(Odometry, 'odom', 10)
-    odom = Odometry()
-    odom.header.frame_id = 'odom'
-    odom.pose.pose.orientation.w = 1.0
-    s.node.create_timer(0.02, lambda: publisher.publish(odom))
+def fixed_berm_goal():
+    goal = PoseStamped()
+    goal.header.frame_id = 'map'
+    goal.pose.orientation.w = 1.0
+    return goal
 
 
 def register_early_dump_machine(s, state):
@@ -1088,10 +867,18 @@ def test_early_dump_spin_handoff_end_to_end(system):
     clear(s)
     arm_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/raise_arms', 10)
     drum_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/empty_drums', 10)
-    publish_early_dump_odometry(s)
-    register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=3.0))
+    berm = Marker(ns='Berm', id=6, type=Marker.LINE_STRIP, header=s.construction.header,
+                  pose=s.construction.pose, points=s.construction.points)
+    s.marker_pub.publish(MarkerArray(markers=[berm]))
+    s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
     spin = s.routines['spin']
-    goal = s.send('early_dump_only', limit=40.0)
+    goal = s.send('early_dump_test', limit=40.0)
+    navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    s.until(lambda: navigate.goal is not None)
+    construction = navigate.goal
+    navigate.finish()
+    s.until(lambda: navigate.goal is not construction)
+    navigate.finish()
     raise_arms = s.routines['raise_arms']
     s.until(lambda: raise_arms.goal is not None, timeout=10)
     assert spin.goal is None
@@ -1110,19 +897,21 @@ def test_early_dump_spin_handoff_end_to_end(system):
     s.until(lambda: spin.goal is not None, timeout=10)
     first = spin.goal
     assert spin.request.index == Spin.Goal.ABSOLUTE
-    assert spin.request.angle == pytest.approx(math.pi / 2)
+    assert spin.request.frame_id == 'map'
+    assert spin.request.angle == pytest.approx(0.0)
     assert not any(list(a.data) == DUMPING for a in s.arms)
     spin.finish(result=Spin.Result(turned_angle=1.61, outcome='SUCCEEDED'))
     empty_drums = s.routines['empty_drums']
     s.until(lambda: empty_drums.goal is not None)
     assert empty_drums.request.front_drum and empty_drums.request.back_drum
-    assert empty_drums.request.duration_sec == 3.0
+    assert empty_drums.request.duration_sec == 4.0
     wait_for_dump_command(s, drum_pub)
     assert spin.goal is first
     empty_drums.finish()
     s.until(lambda: spin.goal is not first, timeout=10)
     assert spin.request.index == Spin.Goal.ABSOLUTE
-    assert spin.request.angle == 0.0
+    assert spin.request.frame_id == 'map'
+    assert spin.request.angle == pytest.approx(-math.pi / 2)
     spin.finish(result=Spin.Result(turned_angle=-1.61, outcome='SUCCEEDED'))
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_SUCCEEDED
@@ -1133,8 +922,7 @@ def test_early_dump_spin_handoff_end_to_end(system):
 def test_early_dump_spin_stall_is_possibly_beached(system):
     s = system
     clear(s)
-    publish_early_dump_odometry(s)
-    register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=3.0))
+    register_early_dump_machine(s, BrunoEarlyDump(fixed_berm_goal, dump_time_sec=3.0))
     spin = s.routines['spin']
     goal = s.send('early_dump_only', limit=40.0)
     raise_arms = s.routines['raise_arms']
@@ -1154,8 +942,7 @@ def test_estop_while_dumping_stops_the_drums(system):
     s = system
     clear(s)
     drum_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/empty_drums', 10)
-    publish_early_dump_odometry(s)
-    register_early_dump_machine(s, BrunoEarlyDump(odom_topic='odom', dump_time_sec=5.0))
+    register_early_dump_machine(s, BrunoEarlyDump(fixed_berm_goal, dump_time_sec=5.0))
     spin = s.routines['spin']
     goal = s.send('early_dump_only', limit=40.0)
     raise_arms = s.routines['raise_arms']

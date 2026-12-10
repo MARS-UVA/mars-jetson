@@ -4,9 +4,10 @@ import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import TransformStamped, Twist
 import pytest
 from robot_action_interfaces.action import Spin
+from tf2_ros import LookupException
 
 from robot_actions.spin import TURN_SPEED, SpinServer
 
@@ -17,11 +18,13 @@ def server(monkeypatch):
     node = SimpleNamespace(
         goal=Mock(is_cancel_requested=False, request=Spin.Goal(angle=math.pi / 2)),
         velocity=Mock(), result=Mock(), get_logger=Mock(), odom_received=20.0,
-        yaw=0.0, previous_yaw=0.0, turned_angle=0.0, started=19.0,
+        yaw=0.0, odom_frame='odom', previous_yaw=0.0, turned_angle=0.0, started=19.0,
         target_angle=None, progress_error=math.pi / 2, progress_time=19.0,
+        tf_buffer=Mock(),
     )
     node.command_turn = lambda error: SpinServer.command_turn(node, error)
     node.finish = lambda outcome: SpinServer.finish(node, outcome)
+    node.absolute_yaw_in_odometry = lambda request: SpinServer.absolute_yaw_in_odometry(node, request)
     return node
 
 
@@ -70,6 +73,29 @@ def test_absolute_goal_uses_shortest_turn_across_yaw_wrap(server):
     server.yaw = math.radians(-169)
     SpinServer.tick(server)
     assert server.result.set_result.call_args.args[0].success
+
+
+def test_absolute_goal_in_map_is_transformed_to_odometry(server):
+    server.goal.request = Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=0.0, frame_id='map')
+    transform = TransformStamped()
+    transform.transform.rotation.z = math.sin(math.pi / 12)
+    transform.transform.rotation.w = math.cos(math.pi / 12)
+    server.tf_buffer.lookup_transform.return_value = transform
+
+    SpinServer.tick(server)
+
+    assert server.target_angle == pytest.approx(math.pi / 6)
+    assert server.tf_buffer.lookup_transform.call_args.args[:2] == ('odom', 'map')
+
+
+def test_missing_absolute_goal_frame_stops_without_turning(server):
+    server.goal.request = Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=0.0, frame_id='map')
+    server.tf_buffer.lookup_transform.side_effect = LookupException('No map transform')
+
+    SpinServer.tick(server)
+
+    server.velocity.publish.assert_called_once_with(Twist())
+    assert server.result.set_result.call_args.args[0].outcome == 'FRAME_UNAVAILABLE'
 
 
 @pytest.mark.parametrize('change, expected, status', [

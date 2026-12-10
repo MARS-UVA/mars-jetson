@@ -4,11 +4,8 @@ from .outcomes import Outcome
 
 
 class ChildOperation:
-    def __init__(self, node, control, operations, on_feedback, on_failure, on_idle,
-                 blocked=lambda: False):
+    def __init__(self, node, control, operations, on_feedback, on_failure, on_idle):
         self.node = node
-        # True while something else, such as a state's output lease, owns the outputs.
-        self.blocked = blocked
         self.control = control
         self.operations = operations
         self.on_feedback = on_feedback
@@ -24,7 +21,7 @@ class ChildOperation:
     def start(self, goal, on_complete, *, include_result=False):
         """Report an outcome after the child is terminal and its source released."""
         complete = on_complete if include_result else lambda outcome, _result: on_complete(outcome)
-        if self.active or self.blocked():
+        if self.active:
             complete('CHILD_BUSY', None)
             return
         self.active = True
