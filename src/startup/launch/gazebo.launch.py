@@ -150,9 +150,9 @@ def launch_rtabmap(context):
             '--Rtabmap/CreateIntermediateNodes false '
             '--Reg/Strategy 1 '
             '--RGBD/ProximityBySpace true --Grid/Sensor 0 '
-            # Classify ground up to 0.05 m in the base frame, allowing terrain
-            # variation above the nominal ground height of about -0.133 m.
-            '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight 0.05 '
+            # On the flat arena floor (Z = -0.127 m in base_link), keep
+            # returns more than 4.7 cm above the floor out of the ground class.
+            '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight -0.08 '
             '--Grid/MapFrameProjection false --Grid/GroundIsObstacle false '
             # Remove body returns from occupancy grids in blue-forward base_link axes.
             '--Grid/FootprintLength 1.80 --Grid/FootprintWidth 0.76 '

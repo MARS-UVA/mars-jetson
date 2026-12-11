@@ -157,12 +157,12 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
   segment ground on slopes.
 - **Mapping ground classification:** With simulated LiDAR enabled, RTAB-Map
   builds occupancy grids using height passthrough instead of surface normals
-  (`Grid/NormalsSegmentation=false`). `Grid/MaxGroundHeight=0.05` classifies
-  points at or below 0.05 m as ground in the gravity-aligned robot frame
+  (`Grid/NormalsSegmentation=false`). `Grid/MaxGroundHeight=-0.08` classifies
+  points at or below Z = -0.08 m as ground in the gravity-aligned robot frame
   (`Grid/MapFrameProjection=false`, `Grid/GroundIsObstacle=false`). The wheel
-  radius (0.1778 m) minus axle height (0.04445 m) predicts floor Z=-0.13335 m,
-  leaving about 18 cm tolerance. This is a flat-arena setting; raised terrain
-  above the cutoff remains an obstacle. Existing saved local grids must be
+  radius (0.1778 m) minus axle height (0.0508 m) puts the flat arena floor
+  at Z = -0.127 m. The cutoff is 4.7 cm above that floor so low rocks can
+  register as obstacles. Existing saved local grids must be
   rebuilt or a fresh database used to evaluate the new classification.
 - **Observation ranges:** All sources mark to 2.5 m and clear to 3.0 m. Minimum
   ranges are 0.10 m for both RGB-D cameras. The expected-update interval
