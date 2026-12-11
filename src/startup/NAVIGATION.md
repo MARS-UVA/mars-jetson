@@ -97,9 +97,12 @@ behavior, BT navigator, and velocity smoother servers plus their lifecycle
 manager. Both controller and
 recovery velocities pass through the same velocity smoother and mux. The launch
 does not start a collision monitor, route server, docking server, or waypoint follower.
-Select the global planner with `global_planner:=smac`, `global_planner:=theta_star`,
-or `global_planner:=smoothed_lazy_theta_star` (the default). The same argument is
-available on the integrated `deploy.sh` launch and the standalone navigation launch.
+Both the integrated and standalone launches default to `global_planner:=smac`
+and `controller:=rpp`. To try the previous combination, run
+
+```bash
+./gazebo_nav_deploy.sh global_planner:=smoothed_lazy_theta_star controller:=pnt
+```
 
 The configuration uses `/odom` as a placeholder parameter value. The navigation
 launch rewrites each `odom_topic` to `/ground_truth/odom` for the integrated launch;
@@ -122,48 +125,19 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
 [package guide](../robot_navigation/README.md) for the file layout and launch arguments.
 [navigation.rviz](../robot_navigation/rviz/navigation.rviz) defines the navigation view.
 
-- **Default planner:** Smoothed Lazy Theta* searches the 2D costmap with Bresenham line-of-sight
-  checks, a 0.6 m/rad turn penalty, and unknown space allowed. The path is sampled
-  at 0.05 m intervals and corners receive collision-checked circular fillets up to
-  0.6 m radius. Fillets shrink near obstacles or short segments. This geometric
-  planner does not model an orientation-dependent footprint or reverse motion;
-  costmap inflation must provide the robot's clearance. Path headings follow the
-  smoothed route, with the requested goal orientation retained. The separate
-  smoother server is configured, but the default behavior tree does not call it;
-  using it requires a `SmoothPath` step.
-- **Motion:** MPPI uses `DiffDrive`, a 2.8-second prediction horizon, and 1,000
-  sampled trajectories. Limits start at 0.60 m/s forward, 0.40 m/s reverse, and
-  1.20 rad/s turning, below the drive controller's 0.80 m/s and 1.60 rad/s limits.
-  The velocity smoother uses matching speed and acceleration limits and open-loop
-  feedback. Linear acceleration is 0.60 m/s² and angular acceleration is 1.20 rad/s².
-  MPPI samples with linear/angular standard deviations of 0.20/0.40. The path
-  horizon is 2.0 m, covering 0.60 m/s times 2.8 seconds. MPPI follows the
-  planner's path headings (`PathAngleCritic.mode=2`,
-  `PathAlignCritic.use_path_orientations=true`). This planner creates no reverse
-  direction-change points. Profile controller performance on the Jetson before
-  increasing the sample count.
-- **Turning priority:** A rotation shim wraps MPPI. On each updated path, heading
-  error above 30 degrees starts a zero-translation alignment phase, handing back
-  to MPPI within 10 degrees. It uses the planned orientation 0.5 m along the path
-  to preserve reverse-segment intent. Rotation speed/acceleration limits are
-  1.20 rad/s and 1.20 rad/s². The shim collision-checks the rotating footprint;
-  if rotation is blocked it falls back to MPPI. MPPI also favors alignment with
-  path-angle weight 6.0, path-follow weight 3.0, and goal-angle weight 5.0.
-- **Goal/progress:** Initial goal tolerances are 0.20 m and 0.20 rad; the progress
-  checker requires 0.15 m movement within 20 seconds.
-- **Controller obstacle costs:** MPPI uses `ObstaclesCritic` with zero repulsion
-  weight and zero additional collision margin. Nearby inflation costs do not add
-  a soft avoidance penalty; full rectangular footprint collision checks remain
-  enabled with a nonzero collision penalty. Speed can still decrease for turns,
-  acceleration limits, goals, or trajectories that would collide.
-- **Local footprint:** The rectangle extends to x +/-0.90 m and y +/-0.38 m,
-  with 0.03 m padding. It conservatively covers sampled URDF collision-mesh bounds
-  across the arm limits and wheel/drum rotations, including protruding equipment.
-  Compare it with the physical robot before hardware use.
-- **Global footprint:** The same rectangle and 0.03 m padding as the local
-  costmap replace the previous 1.02 m enclosing circle. Hybrid-A* checks oriented
-  clearance near walls. The 1.25 m inflation radius adds a preference for clearance;
-  it does not make that entire band an impassable obstacle.
+- **Global planner.** Smac Hybrid-A* uses Reeds-Shepp paths with forward and
+  reverse segments, a 0.40 m minimum turning radius and 72 heading bins.
+  The other planner choices are `theta_star` and `smoothed_lazy_theta_star`.
+- **Controller.** Regulated Pure Pursuit (RPP) follows reverse segments with
+  `allow_reversing: true`. In-place heading rotation is disabled. Use
+  `controller:=rpp_rotate` for a rotation shim that handles final alignment.
+- **Goal and progress.** Goal tolerances are 0.20 m and 0.20 rad. The progress
+  checker requires 0.15 m of movement within 20 seconds.
+- **Robot dimensions.** The Gazebo collision geometry spans about 0.711 m
+  across the drums and up to 1.615 m end to end over the arm travel. Both
+  costmaps use a 1.66 × 0.74 m rectangle with 0.03 m padding on each side.
+  The padded footprint extends 0.86 m forward and backward and 0.40 m to
+  either side of `base_link`. Verify physical dimensions before hardware use.
 - **Mapping body filter:** LiDAR occupancy grids exclude returns within the
   unpadded 1.80 m (base X) by 0.76 m (base Y) robot envelope, from frame Z=0
   to 0.50 m. The height is an initial simulation setting; inspect classified
@@ -193,10 +167,10 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
 - **Observation ranges:** All sources mark to 2.5 m and clear to 3.0 m. Minimum
   ranges are 0.10 m for both RGB-D cameras. The expected-update interval
   is 0.5 seconds, so both cameras must remain available for a current local costmap.
-- **Inflation:** Local/global radii are both 1.25 m. Local decay is 20.0;
-  global decay is 6.0 and Hybrid-A* cost penalty is 2.0, restoring a moderate
-  preference for global routes away from walls. The controller retains zero
-  obstacle repulsion so clearance is primarily chosen by the global route. Actual obstacle cells and footprint collision checks remain.
+- **Inflation.** Both costmaps use a 1.0 m radius and a cost scaling factor
+  of 9.5. Smac uses a cost penalty of 2.0. Keep RPP's
+  `inflation_cost_scaling_factor` equal to the local costmap's
+  `cost_scaling_factor` when tuning obstacle speed regulation.
 
 The map database defaults to `/tmp/rgbd_visual_test.db` and resumes across runs.
 Choose a separate `rtabmap_database_path` for a fresh test map. `RTABMap_sync:=true`

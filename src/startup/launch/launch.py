@@ -70,14 +70,14 @@ def generate_launch_description():
         'enable_local_lidar', default_value='false',
         description='Use filtered LiDAR alongside RGB-D in the local navigation costmap',
     ), DeclareLaunchArgument(
-        'global_planner', default_value='smoothed_lazy_theta_star',
+        'global_planner', default_value='smac',
         description='Global planner: smac, theta_star, or smoothed_lazy_theta_star',
     ), DeclareLaunchArgument(
         'arena_name', default_value='ARENA_NASA',
         description='Arena markers configuration; empty disables markers, requires enable_nav2',
     ), DeclareLaunchArgument(
         # robot_navigation validates the name, so the list lives in one place.
-        'controller', default_value='pnt',
+        'controller', default_value='rpp',
         description='Nav2 FollowPath controller when enable_nav2:=true (mppi, pnt, rpp or rpp_rotate)',
     ), DeclareLaunchArgument(
         'enable_nav2', default_value='false',

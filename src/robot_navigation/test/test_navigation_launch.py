@@ -213,7 +213,9 @@ def test_launch_defaults_resolve_installed_configuration():
     assert context.launch_configurations['autostart'] == 'true'
     assert context.launch_configurations['odom_topic'] == '/ground_truth/odom'
     assert context.launch_configurations['controller'] == LAUNCH['DEFAULT_CONTROLLER']
+    assert context.launch_configurations['global_planner'] == 'smac'
     nodes = expanded_nodes(config_dir=str(config))
+    assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == ['SmacPlanner']
     assert set(nodes) == SERVERS | {'lifecycle_manager_navigation'}
 
 

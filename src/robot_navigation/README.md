@@ -34,7 +34,7 @@ the standalone navigation launch starts no GUI.
 
 | File | Parameters |
 | --- | --- |
-| `config/planner.yaml` | Lazy Theta* global path planner and smoothing settings |
+| `config/planner.yaml` | Smac Hybrid-A* (default), Theta* and Smoothed Lazy Theta* settings |
 | `config/controller.yaml` | Controller server, progress checker, goal checker |
 | `config/controller_mppi.yaml` | MPPI `FollowPath` plugin only (`controller:=mppi`) |
 | `config/controller_rpp.yaml` | Regulated Pure Pursuit `FollowPath` plugin only (`controller:=rpp`, default) |
@@ -71,7 +71,7 @@ Launch arguments:
   [Known limitations](#known-limitations) for how RPP behaves with the current
   planner.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
-- `global_planner` selects `smoothed_lazy_theta_star` (default), `smac`, or
+- `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
   `theta_star`. The launch loads the selected plugin. `theta_star` requires the
   `nav2_theta_star_planner` package.
 - `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.

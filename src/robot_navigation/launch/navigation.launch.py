@@ -20,6 +20,7 @@ CONTROLLER_CONFIGS = {
 }
 # startup/launch/launch.py declares the same default; a startup test checks it.
 DEFAULT_CONTROLLER = 'rpp'
+DEFAULT_PLANNER = 'smac'
 
 
 def launch_navigation(context):
@@ -31,7 +32,7 @@ def launch_navigation(context):
         'smoothed_lazy_theta_star': 'LazyThetaStar',
     }
     planner_choice = LaunchConfiguration(
-        'global_planner', default='smoothed_lazy_theta_star').perform(context)
+        'global_planner', default=DEFAULT_PLANNER).perform(context)
     if planner_choice not in planner_choices:
         raise RuntimeError(
             'global_planner must be one of: smac, theta_star, smoothed_lazy_theta_star')
@@ -143,7 +144,7 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_local_lidar', default_value='false'),
         DeclareLaunchArgument('odom_topic', default_value='/ground_truth/odom'),
         DeclareLaunchArgument(
-            'global_planner', default_value='smoothed_lazy_theta_star',
+            'global_planner', default_value=DEFAULT_PLANNER,
             description=(
                 'Global planner: smac, theta_star, or smoothed_lazy_theta_star'),
         ),
