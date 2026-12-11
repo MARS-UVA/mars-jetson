@@ -14,7 +14,7 @@ planner_server:
       angle_quantization_bins: 72
       minimum_turning_radius: 0.40 # Initial curved-path radius; tune in simulation.
       analytic_expansion_max_length: 3.0
-      cost_penalty: 2.0 # Prefer clearance when choosing the global route.
+      cost_penalty: 4.0 # Prefer routes with more clearance around obstacles.
       smooth_path: true
     ThetaStar:
       plugin: nav2_theta_star_planner::ThetaStarPlanner

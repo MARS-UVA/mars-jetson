@@ -167,10 +167,11 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
 - **Observation ranges:** All sources mark to 2.5 m and clear to 3.0 m. Minimum
   ranges are 0.10 m for both RGB-D cameras. The expected-update interval
   is 0.5 seconds, so both cameras must remain available for a current local costmap.
-- **Inflation.** Both costmaps use a 1.0 m radius and a cost scaling factor
-  of 9.5. Smac uses a cost penalty of 2.0. Keep RPP's
-  `inflation_cost_scaling_factor` equal to the local costmap's
-  `cost_scaling_factor` when tuning obstacle speed regulation.
+- **Inflation.** Both costmaps use a 1.0 m radius. The global costmap uses
+  `cost_scaling_factor: 2.0` so costs decay more slowly around rocks. Smac
+  uses `cost_penalty: 4.0` to favor routes with more clearance. The local
+  costmap's `cost_scaling_factor` and RPP's `inflation_cost_scaling_factor`
+  stay matched at 9.5 for obstacle speed regulation.
 
 Gazebo navigation starts a fresh RTAB-Map database on each launch. Ground-truth
 odometry supplies relative motion. ICP, proximity matching and visual loop

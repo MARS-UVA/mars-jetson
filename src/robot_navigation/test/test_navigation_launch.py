@@ -104,6 +104,7 @@ def test_split_parameters_and_command_path(
     if planner_id == 'SmacPlanner':
         assert planner_params[planner_id]['motion_model_for_search'] == 'REEDS_SHEPP'
         assert planner_params[planner_id]['reverse_penalty'] == 1.0
+        assert planner_params[planner_id]['cost_penalty'] == 4.0
     if planner_id == 'LazyThetaStar':
         lazy_theta_star = planner_params[planner_id]
         assert lazy_theta_star['interpolation_step'] == 0.05
@@ -122,6 +123,8 @@ def test_split_parameters_and_command_path(
     assert global_map['use_sim_time'] is (sim_time == 'true')
     assert local['global_frame'] == 'odom'
     assert global_map['global_frame'] == 'map'
+    assert global_map['inflation_layer']['cost_scaling_factor'] == 2.0
+    assert local['inflation_layer']['cost_scaling_factor'] == 9.5
     assert global_map['static_layer']['map_topic'] == '/rtabmap/map'
     expected_sources = 'rgbd_blue rgbd_orange'
     if local_lidar == 'true':

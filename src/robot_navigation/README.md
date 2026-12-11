@@ -74,8 +74,9 @@ Launch arguments:
 - `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
   `theta_star`. Smac uses Reeds-Shepp paths with `reverse_penalty: 1.0` so
   it can plan either direction without charging extra for backing up.
-  `theta_star` requires the
-  `nav2_theta_star_planner` package.
+  The global costmap uses `cost_scaling_factor: 2.0` across a 1.0 m inflation
+  radius. Smac's `cost_penalty: 4.0` favors routes with more clearance.
+  `theta_star` requires the `nav2_theta_star_planner` package.
 - `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.
 - `autostart`: defaults to `true` for the six managed Nav2 servers.
 - `enable_local_lidar`: defaults to `false`. When enabled, starts
