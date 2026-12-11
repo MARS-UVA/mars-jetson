@@ -11,6 +11,10 @@ from ..states import BrunoEarlyDump, RunEnd, TraverseToConstruction
 from ..states.action_step import ActionStep
 
 
+ENTRY_Y = 0.90  # meters from the NASA arena wall at Y = 0
+TRAVEL_MARGIN = 0.25  # Nav2 can finish 0.20 m short of staging.
+
+
 def berm_approach(arena_markers):
     if arena_markers is None:
         return None
@@ -33,7 +37,12 @@ def berm_approach(arena_markers):
     staging.pose.position.x = center.x - distance * x
     staging.pose.position.y = center.y - distance * y
     staging.pose.orientation = berm.pose.orientation
-    return staging, berm, distance
+    if abs(y) < 1e-6:
+        return None
+    entry_distance = (ENTRY_Y - staging.pose.position.y) / y
+    if not 0.0 < entry_distance <= distance:
+        return None
+    return staging, berm, entry_distance + TRAVEL_MARGIN
 
 
 class BermEntryTestMachine(Machine):
@@ -62,13 +71,17 @@ class BermEntryTestMachine(Machine):
         approach = berm_approach(arena_markers)
         if approach is None:
             raise ValueError('Berm entry requires valid construction and berm markers')
-        staging, berm, distance = approach
+        staging, berm, limit = approach
+        frame = staging.header.frame_id
         return cls(request.time_limit_sec, states={
             'TraverseToBermStaging': TraverseToConstruction(lambda: staging),
-            'BrunoEnterBerm': ActionStep(lambda: DriveStraight.Goal(distance=distance),
-                                        Outcome.BERM_REACHED),
+            'BrunoEnterBerm': ActionStep(
+                lambda: DriveStraight.Goal(distance=limit, target_y_frame=frame, target_y=ENTRY_Y),
+                Outcome.BERM_REACHED),
             'BrunoEarlyDump': BrunoEarlyDump(lambda: berm),
-            'BrunoExitBerm': ActionStep(lambda: DriveStraight.Goal(distance=-distance),
-                                       Outcome.BERM_EXITED),
+            'BrunoExitBerm': ActionStep(
+                lambda: DriveStraight.Goal(distance=-limit, target_y_frame=frame,
+                                           target_y=staging.pose.position.y),
+                Outcome.BERM_EXITED),
             'RunEnd': RunEnd(),
         })

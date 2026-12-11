@@ -44,8 +44,16 @@ to reverse. The `/drive_straight` node reads the `speed` parameter (0.2 m/s by
 default) when it accepts a goal. It publishes `geometry_msgs/msg/Twist` on
 `/cmd_vel/drive_straight` through the command mux and measures signed progress
 along the heading at the start of the drive. Angular velocity stays at zero.
-The worker stops when it reaches the distance, loses fresh odometry, times
-out, or is canceled.
+With an empty `target_y_frame` the worker stops at the requested distance.
+
+Set `target_y_frame` and `target_y` to stop at a Y coordinate instead. For
+example, `{distance: 0.85, target_y_frame: map, target_y: 0.90}` drives forward
+up to 0.85 m. The worker transforms each odometry pose into the requested
+frame at each control tick, slows near the target and stops within 0.01 m.
+It reports `FRAME_UNAVAILABLE` for missing or stale TF, `TARGET_UNREACHABLE`
+if the drive direction cannot approach the target, or `DISTANCE_LIMIT` if
+travel runs out. Both modes stop on cancellation, timeout or odometry loss.
+The worker does not steer or check the Nav2 costmap.
 
 Startup uses `/ground_truth/odom` and simulation time in Gazebo and
 Point-LIO's `/aft_mapped_to_init` on other backends. Run the supervised

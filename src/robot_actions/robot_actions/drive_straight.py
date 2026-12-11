@@ -1,4 +1,4 @@
-"""Drive forward or backward a measured distance along the initial heading."""
+"""Drive straight for a signed distance or to a Y coordinate within that limit."""
 
 import math
 import time
@@ -10,10 +10,16 @@ from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.task import Future
+from rclpy.time import Time
 from robot_action_interfaces.action import DriveStraight
+from tf2_geometry_msgs import do_transform_pose
+from tf2_ros import Buffer, TransformException, TransformListener
 
 from .server import run
 from .spin import ODOM_TIMEOUT, yaw_of
+
+
+Y_TOLERANCE = 0.01  # meters
 
 
 class DriveStraightServer(Node):
@@ -22,6 +28,8 @@ class DriveStraightServer(Node):
         self.busy = False
         self.goal = None
         self.odom_received = None
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         self.declare_parameter('speed', 0.2)
         odom_topic = self.declare_parameter('odom_topic', '/ground_truth/odom').value
         self.create_subscription(Odometry, odom_topic, self.on_odometry, qos_profile_sensor_data)
@@ -36,6 +44,8 @@ class DriveStraightServer(Node):
         yaw = yaw_of(pose.orientation)
         if yaw is None or not all(math.isfinite(v) for v in (pose.position.x, pose.position.y)):
             return
+        self.odom_pose = pose
+        self.odom_stamp = message.header.stamp
         self.position = (pose.position.x, pose.position.y)
         self.yaw = yaw
         self.frame = (message.header.frame_id, message.child_frame_id)
@@ -43,6 +53,9 @@ class DriveStraightServer(Node):
 
     def on_goal(self, request):
         if self.busy or not math.isfinite(request.distance):
+            return GoalResponse.REJECT
+        if request.target_y_frame and (
+                request.distance == 0.0 or not math.isfinite(request.target_y)):
             return GoalResponse.REJECT
         speed = self.get_parameter('speed').value
         if not math.isfinite(speed) or speed <= 0.0:
@@ -58,6 +71,22 @@ class DriveStraightServer(Node):
 
     def on_cancel(self, _goal):
         return CancelResponse.ACCEPT
+
+    def pose_in_frame(self, frame):
+        if frame == self.frame[0]:
+            return self.odom_pose
+        try:
+            transform = self.tf_buffer.lookup_transform(frame, self.frame[0], Time())
+        except TransformException as error:
+            self.get_logger().warning(f'Cannot resolve drive target frame: {error}')
+            return None
+        # The latest map correction can lag odometry. A zero stamp denotes a static TF.
+        stamp = Time.from_msg(transform.header.stamp)
+        if stamp.nanoseconds:
+            age = Time.from_msg(self.odom_stamp) - stamp
+            if abs(age.nanoseconds) * 1e-9 > ODOM_TIMEOUT:
+                return None
+        return do_transform_pose(self.odom_pose, transform)
 
     async def execute(self, goal):
         self.goal = goal
@@ -76,7 +105,8 @@ class DriveStraightServer(Node):
         if self.goal.is_cancel_requested:
             self.finish('canceled')
             return
-        distance = self.goal.request.distance
+        request = self.goal.request
+        distance = request.distance
         if distance == 0.0:
             self.finish('succeeded')
             return
@@ -101,13 +131,32 @@ class DriveStraightServer(Node):
         dy = self.position[1] - self.start_position[1]
         self.traveled = dx * self.heading[0] + dy * self.heading[1]
         self.goal.publish_feedback(DriveStraight.Feedback(traveled_distance=self.traveled))
+        speed = self.velocity_command
+        if request.target_y_frame:
+            pose = self.pose_in_frame(request.target_y_frame)
+            yaw = yaw_of(pose.orientation) if pose is not None else None
+            if yaw is None or not math.isfinite(pose.position.y):
+                self.finish('frame_unavailable')
+                return
+            error = request.target_y - pose.position.y
+            if abs(error) <= Y_TOLERANCE:
+                self.finish('succeeded')
+                return
+            # A straight drive cannot turn to recover a missed target.
+            heading_y = math.sin(yaw)
+            if abs(heading_y) < 1e-6 or error * speed * heading_y <= 0.0:
+                self.finish('target_unreachable')
+                return
+            # Slow down over the last 10 cm at the default 0.2 m/s.
+            speed = math.copysign(min(abs(speed), 2.0 * abs(error)), speed)
+
         if math.copysign(1.0, distance) * (distance - self.traveled) <= 0.0:
-            self.finish('succeeded')
+            self.finish('distance_limit' if request.target_y_frame else 'succeeded')
         elif (drive_time - self.started).nanoseconds * 1e-9 >= self.timeout:
             self.finish('timed_out')
         else:
             command = Twist()
-            command.linear.x = self.velocity_command
+            command.linear.x = speed
             self.velocity.publish(command)
 
     def finish(self, outcome):

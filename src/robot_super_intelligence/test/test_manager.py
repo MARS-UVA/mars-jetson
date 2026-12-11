@@ -904,7 +904,9 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
         navigate.finish()
         s.until(lambda: drive.goal is not None)
         entry = drive.goal
-        assert drive.request.distance == pytest.approx(0.75)
+        assert drive.request.target_y_frame == 'map'
+        assert drive.request.target_y == pytest.approx(0.90)
+        assert drive.request.distance == pytest.approx(0.85)
         drive_pub = s.node.create_publisher(Twist, 'cmd_vel/drive_straight', 10)
         s.until(lambda: drive_pub.get_subscription_count() > 0)
         forward = Twist()
@@ -957,7 +959,9 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
     expected_outcome = 'EARLY_DUMP_SUCCESS'
     if machine == 'berm_entry_test':
         s.until(lambda: drive.goal is not entry)
-        assert drive.request.distance == pytest.approx(-0.75)
+        assert drive.request.target_y_frame == 'map'
+        assert drive.request.target_y == pytest.approx(1.50)
+        assert drive.request.distance == pytest.approx(-0.85)
         assert navigate.goal is construction
         drive.finish()
         expected_outcome = 'BERM_EXITED'

@@ -194,18 +194,23 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation
 
 ## Berm entry and exit
 
-`berm_entry_test` uses Nav2 to stage at the construction approach depth,
-aligned with the center of the `Berm` marker and facing the wall. Then
-`BrunoEnterBerm` drives straight to the center. After `BrunoEarlyDump` returns
-to the wall-facing heading, `BrunoExitBerm` calls `DriveStraight` with the
-negative of the entry distance. The two straight legs use odometry in place
-of Nav2 planning. The NASA markers give a distance of 0.75 m each way.
+`berm_entry_test` uses Nav2 to stage in line with the center of the `Berm`
+marker and facing the wall. In the NASA arena, `BrunoEnterBerm` drives to
+map Y = 0.90 m, stopping 0.15 m short of the berm center for wall clearance.
+After `BrunoEarlyDump` turns back toward the wall, `BrunoExitBerm` reverses
+to the staging Y from the construction approach (1.50 m).
 
-After building the workspace in the Jazzy dev container, start Gazebo:
+Both legs use `/drive_straight` with a 0.01 m Y tolerance. The nominal 0.60 m
+drive has a 0.25 m allowance for staging error. Reaching the 0.85 m travel
+limit without reaching the target fails the leg. A failed entry prevents
+dumping. Check clearance during the turn as well as the straight drive.
+
+From the workspace root in the Jazzy dev container, run the Gazebo script.
+It rebuilds the shared action and its clients before launching.
 
 ```bash
-./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true \
-  arena_name:=ARENA_NASA
+source /opt/ros/jazzy/setup.bash
+./gazebo_nav_deploy.sh controller:=rpp_rotate choose_sim_map:=arena_nasa_copy2.world
 ```
 
 After Nav2 is active and the arena markers are published, run in a second
@@ -218,11 +223,11 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
   '{operation: 3, machine_name: berm_entry_test, time_limit_sec: 180.0}' --feedback
 ```
 
-Expect `BERM_EXITED` once Bruno reverses back toward the staging pose. To
-watch the signed distance in another sourced terminal during the run:
+In another sourced terminal, check the Y translation at entry and exit.
+Expect `BERM_EXITED` after Bruno reaches the staging Y.
 
 ```bash
-ros2 topic echo /drive_straight/_action/feedback --field feedback.traveled_distance
+ros2 run tf2_ros tf2_echo map base_link
 ```
 
 ## Run

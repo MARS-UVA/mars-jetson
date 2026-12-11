@@ -107,7 +107,8 @@ class DriveStraightOperation(Operation):
         self.client = ActionClient(node, DriveStraight, 'drive_straight')
 
     def valid(self, goal):
-        return math.isfinite(goal.distance)
+        return math.isfinite(goal.distance) and (
+            not goal.target_y_frame or (goal.distance != 0.0 and math.isfinite(goal.target_y)))
 
 
 class RaiseArmsOperation(Operation):
