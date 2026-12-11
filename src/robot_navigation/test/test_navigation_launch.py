@@ -101,6 +101,9 @@ def test_split_parameters_and_command_path(
     assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == [
         planner_id]
     assert planner_params[planner_id]['plugin'] == plugin_type
+    if planner_id == 'SmacPlanner':
+        assert planner_params[planner_id]['motion_model_for_search'] == 'REEDS_SHEPP'
+        assert planner_params[planner_id]['reverse_penalty'] == 1.0
     if planner_id == 'LazyThetaStar':
         lazy_theta_star = planner_params[planner_id]
         assert lazy_theta_star['interpolation_step'] == 0.05

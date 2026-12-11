@@ -72,7 +72,9 @@ Launch arguments:
   planner.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
 - `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
-  `theta_star`. The launch loads the selected plugin. `theta_star` requires the
+  `theta_star`. Smac uses Reeds-Shepp paths with `reverse_penalty: 1.0` so
+  it can plan either direction without charging extra for backing up.
+  `theta_star` requires the
   `nav2_theta_star_planner` package.
 - `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.
 - `autostart`: defaults to `true` for the six managed Nav2 servers.

@@ -10,6 +10,7 @@ planner_server:
       downsample_costmap: false
       max_planning_time: 2.0
       motion_model_for_search: REEDS_SHEPP # Forward and reverse maneuvers.
+      reverse_penalty: 1.0 # Give forward and reverse motion equal cost.
       angle_quantization_bins: 72
       minimum_turning_radius: 0.40 # Initial curved-path radius; tune in simulation.
       analytic_expansion_max_length: 3.0
