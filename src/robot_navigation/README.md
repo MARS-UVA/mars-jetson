@@ -132,6 +132,8 @@ in the Jazzy dev container with the dependencies in `package.xml` installed.
 In navigation mode, send an RViz goal in open space with a heading different
 from the approach direction. Once within the goal's XY tolerance, expect the
 rover to turn in place and report success after it reaches the requested yaw.
+The rotation shim targets up to 2.1 rad/s with 3.6 rad/s² angular acceleration.
+Short turns may finish before reaching that speed.
 
 ## Known limitations
 

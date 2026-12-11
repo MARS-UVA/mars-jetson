@@ -99,10 +99,11 @@ ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true
 ```
 
 `enable_rtabmap` defaults to false. Enabling it defaults both `enable_rgbd`
-and `enable_lidar` to true. RTAB-Map uses Gazebo ground-truth odometry and subscribes to
-both `/unilidar/cloud` and the RGB-D images. Registration and the occupancy
-grid use LiDAR with the supplied ICP registration settings (5 cm voxels and
-point-to-plane matching). Subscriptions use Best Effort QoS and simulation time.
+and `enable_lidar` to true. RTAB-Map places filtered LiDAR observations from
+`/unilidar/cloud_filtered` in the occupancy grid using Gazebo ground-truth
+odometry. With LiDAR enabled, scan matching, visual loop closures and proximity
+matching are disabled. AprilTag observations on `/detections` can still correct
+the map through graph optimization. Subscriptions use Best Effort QoS and simulation time.
 RTAB-Map's own visualization window is enabled.
 
 For RGB-D mapping alone, add `enable_lidar:=false`. For LiDAR alone,
@@ -185,8 +186,8 @@ Effort QoS and simulation time.
 
 RTAB-Map and its visualization use
 `subscribe_rgbd=true`, `rgbd_cameras=0` and the combined topic. Multi-camera
-visual estimation uses `Vis/EstimationType=0`. LiDAR ICP settings remain active
-when LiDAR is enabled. Use a fresh `rtabmap_database_path` when changing inputs.
+visual estimation uses `Vis/EstimationType=0`. Synchronizing the cameras leaves
+the LiDAR mapping and AprilTag settings unchanged.
 The sync pipeline can also run with RTAB-Map disabled by setting
 `enable_rgbd:=true RTABMap_sync:=true`.
 

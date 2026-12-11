@@ -71,13 +71,13 @@ lock and cancellation on transitions remain future work.
 
 | Interface | Owner / consumer |
 | --- | --- |
-| `map -> odom` | RTAB-Map localization correction |
-| `odom -> base_link` | RTAB-Map odometry; ICP with LiDAR, visual without it |
+| `map -> odom` | RTAB-Map graph correction using AprilTag landmarks |
+| `odom -> base_link` | Gazebo ground-truth odometry at 50 Hz |
 | Base-to-sensor/joint transforms | Robot state publisher using the robot description and joint states |
 | `/rtabmap/map` | RTAB-Map occupancy grid; global costmap static layer subscribes |
 | `/ground_truth/odom` | Current integrated Nav2 odometry input, expected `nav_msgs/msg/Odometry` |
 | `/rgbd_blue/points`, `/rgbd_orange/points` | Independent `PointCloud2` observations for the local voxel layer |
-| `/unilidar/cloud` | LiDAR `PointCloud2` input for RTAB-Map registration and mapping |
+| `/unilidar/cloud_filtered` | LiDAR `PointCloud2` input for RTAB-Map occupancy mapping |
 | `/cmd_vel/navigation_raw` | Controller and recovery behaviors publish; velocity smoother subscribes |
 | `/cmd_vel/navigation` | Velocity smoother publishes final `geometry_msgs/msg/Twist`; base-command mux subscribes |
 | `/cmd_vel` | Mux-selected teleop, dig/dump, or navigation output |
@@ -141,14 +141,14 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
 - **Mapping body filter:** LiDAR occupancy grids exclude returns within the
   unpadded 1.80 m (base X) by 0.76 m (base Y) robot envelope, from frame Z=0
   to 0.50 m. The height is an initial simulation setting; inspect classified
-  obstacle clouds to verify coverage. This filters grid generation, not ICP input.
+  obstacle clouds to verify coverage.
   Start a fresh mapping database when evaluating it: saved local grids retain
   their previous classification.
 - **Local obstacles:** A rolling 6 x 6 m voxel costmap runs at 10 Hz with 0.05 m
   horizontal resolution. Blue and orange RGB-D clouds are independent observation
   sources; no camera stitching or synchronization is required for these costmap
-  inputs. Only these depth cameras feed the local costmap; LiDAR feeds ICP and
-  RTAB-Map mapping. The cameras face the blue and orange ends, providing front/rear depth
+  inputs. LiDAR feeds RTAB-Map and optionally the local costmap with
+  `enable_local_lidar:=true`. The cameras face the blue and orange ends, providing front/rear depth
   observations in the blue-forward base frame.
 - **Filtering:** Gazebo ground-truth `odom` uses world coordinates, where flat
   ground is z=0. Obstacle returns must be between 0.05 and 1.45 m. The voxel grid spans
@@ -172,8 +172,10 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
   `inflation_cost_scaling_factor` equal to the local costmap's
   `cost_scaling_factor` when tuning obstacle speed regulation.
 
-The map database defaults to `/tmp/rgbd_visual_test.db` and resumes across runs.
-Choose a separate `rtabmap_database_path` for a fresh test map. `RTABMap_sync:=true`
+Gazebo navigation starts a fresh RTAB-Map database on each launch. Ground-truth
+odometry supplies relative motion. ICP, proximity matching and visual loop
+closures are disabled. AprilTag corrections can still move `map -> odom`.
+`rtabmap_sync:=true`
 feeds synchronized camera streams to RTAB-Map; it does not alter Nav2's independent
 point-cloud observations.
 
