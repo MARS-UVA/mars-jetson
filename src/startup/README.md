@@ -53,10 +53,11 @@ The self-filters run in separate `/lidar_cropbox_container` and
 `/rgbd_cropbox_container` component containers. Use `ros2 component list` to
 check which filters loaded into each container.
 
-The initial settings are 640x480 at 30 Hz, 87-degree horizontal FOV and
-0.1–10 m clipping. These are idealized simulation settings, not a calibrated
-hardware profile. There is no IMU, stereo matching, hardware driver,
-in this sensor model. RTAB-Map can be launched separately as described below.
+Both simulated RGB-D cameras run at 320×240 and 10 Hz with an 87-degree horizontal
+field of view. RGB clipping spans 0.10–10 m. Depth clipping spans 0.20–10 m
+to model the OAK-D Wide near range. The CropBox filters remove robot geometry
+from the point clouds used by Nav2. The simulation omits stereo matching,
+the camera IMU and the hardware driver.
 
 Configuration locations:
 
@@ -82,7 +83,8 @@ Add a PointCloud2 display on `/rgbd_blue/points` with Best Effort reliability an
 RGB8 color to see the colored cloud. Stop any manually started bridge for this
 topic before launching, to avoid duplicate publishers.
 Check that both images look forward and that nearby obstacles appear at plausible
-depths. Actual frame rate depends on rendering performance.
+depths. Expect `camera_info` to report 320×240 and the image topics to average
+about 10 Hz when Gazebo runs at real time. Repeat for `/rgbd_orange`.
 
 If ROS topics have no messages, check `gz topic -l` for `/rgbd_blue/image`,
 `/rgbd_blue/depth_image`, `/rgbd_blue/camera_info` and `/rgbd_blue/points`, and check Gazebo's rendering logs.

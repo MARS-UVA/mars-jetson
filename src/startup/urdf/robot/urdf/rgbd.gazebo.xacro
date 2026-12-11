@@ -27,21 +27,21 @@
     <gazebo reference="${name}_link">
       <sensor name="${name}_rgbd" type="rgbd_camera">
         <always_on>true</always_on>
-        <update_rate>30</update_rate>
+        <update_rate>10</update_rate>
         <topic>/${name}</topic>
         <gz_frame_id>${name}_optical_frame</gz_frame_id>
         <camera>
           <!-- Shared RGB/depth geometry; these are simulation defaults. -->
           <horizontal_fov>${87 * pi / 180}</horizontal_fov>
           <image>
-            <width>640</width>
-            <height>480</height>
+            <width>320</width>
+            <height>240</height>
             <format>R8G8B8</format>
           </image>
           <clip><near>0.1</near><far>10.0</far></clip>
           <depth_camera>
-            <!-- Exclude robot geometry, including the moving arms/drums. -->
-            <clip><near>1.2</near><far>10.0</far></clip>
+            <!-- OAK-D Wide simulation target. CropBox filters remove robot returns. -->
+            <clip><near>0.2</near><far>10.0</far></clip>
           </depth_camera>
           <camera_info_topic>/${name}/camera_info</camera_info_topic>
         </camera>
