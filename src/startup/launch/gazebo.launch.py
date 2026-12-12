@@ -148,16 +148,19 @@ def launch_rtabmap(context):
             '-d '
             # Avoid the RTAB-Map intermediate-node weight error in this LiDAR setup.
             '--Rtabmap/CreateIntermediateNodes false '
-            '--Reg/Strategy 1 '
-            '--RGBD/ProximityBySpace true --Grid/Sensor 0 '
-            # Flat arena: wheel radius 0.1778 - axle Z 0.04445 gives
-            # ground Z ~-0.133 m in base_link. Allow ~5 cm floor tolerance.
+            # Gazebo supplies relative motion. Keep graph optimization for
+            # AprilTag landmarks, but skip scan matching and visual loop closures.
+            '--Reg/Strategy 0 --Rtabmap/LoopThr 1.0 '
+            '--RGBD/ProximityBySpace false --RGBD/ProximityByTime false '
+            '--RGBD/NeighborLinkRefining false '
+            '--Grid/Sensor 0 '
+            # On the flat arena floor (Z = -0.127 m in base_link), keep
+            # returns more than 4.7 cm above the floor out of the ground class.
             '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight -0.08 '
             '--Grid/MapFrameProjection false --Grid/GroundIsObstacle false '
             # Remove body returns from occupancy grids in blue-forward base_link axes.
             '--Grid/FootprintLength 1.80 --Grid/FootprintWidth 0.76 '
-            '--Grid/FootprintHeight 0.50 '
-            '--Icp/VoxelSize 0.05 --Icp/PointToPlane true'
+            '--Grid/FootprintHeight 0.50'
         )
     elif marker_priors:
         rtabmap_args = '-d --Rtabmap/CreateIntermediateNodes false'
@@ -172,17 +175,18 @@ def launch_rtabmap(context):
         launch_arguments={
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'frame_id': 'base_link',
-            'visual_odometry': 'false' if enable_lidar else 'true',
-            'icp_odometry': 'true' if enable_lidar else 'false',
+            'visual_odometry': 'false',
+            'icp_odometry': 'false',
             'depth': 'true' if enable_rgbd and not sync_rgbd else 'false',
             'subscribe_rgb': 'true' if enable_rgbd and not sync_rgbd else 'false',
             'subscribe_rgbd': 'true' if sync_rgbd else 'false',
             'rgbd_sync': 'false',
             'subscribe_scan_cloud': 'true' if enable_lidar else 'false',
             'scan_cloud_topic': '/unilidar/cloud_filtered',
-            'publish_tf_odom': 'true',
+            'publish_tf_odom': 'false',
+            'publish_tf_map': 'true',
             'vo_frame_id': 'odom',
-            'odom_topic': '/rtabmap/icp_odom' if enable_lidar else '/rtabmap/visual_odom',
+            'odom_topic': '/ground_truth/odom',
             'rtabmap_args': rtabmap_args,
             'cfg': marker_config_path,
             'tag_topic': '/detections', 
@@ -238,8 +242,11 @@ def generate_launch_description():
         executable='parameter_bridge',
         arguments=[
             '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
+            '/ground_truth/odom@nav_msgs/msg/Odometry[gz.msgs.Odometry',
+            '/ground_truth/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
             '/front_camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo'
         ],
+        remappings=[('/ground_truth/tf', '/tf')],
         output='screen',
     )
 

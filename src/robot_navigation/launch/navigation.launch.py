@@ -13,12 +13,14 @@ from nav2_common.launch import ReplaceString, RewrittenYaml
 # Each file holds only the FollowPath plugin block and is loaded after
 # controller.yaml, so every controller shares the server and checker settings.
 CONTROLLER_CONFIGS = {
-    'mppi': 'controller_mppi.yaml',
-    'pnt': 'controller_pnt.yaml',
-    'rpp': 'controller_rpp.yaml',
+    'mppi': ['controller_mppi.yaml'],
+    'pnt': ['controller_pnt.yaml'],
+    'rpp': ['controller_rpp.yaml'],
+    'rpp_rotate': ['controller_rpp.yaml', 'controller_rpp_rotate.yaml'],
 }
 # startup/launch/launch.py declares the same default; a startup test checks it.
 DEFAULT_CONTROLLER = 'rpp'
+DEFAULT_PLANNER = 'smac'
 
 
 def launch_navigation(context):
@@ -30,7 +32,7 @@ def launch_navigation(context):
         'smoothed_lazy_theta_star': 'LazyThetaStar',
     }
     planner_choice = LaunchConfiguration(
-        'global_planner', default='smoothed_lazy_theta_star').perform(context)
+        'global_planner', default=DEFAULT_PLANNER).perform(context)
     if planner_choice not in planner_choices:
         raise RuntimeError(
             'global_planner must be one of: smac, theta_star, smoothed_lazy_theta_star')
@@ -39,7 +41,7 @@ def launch_navigation(context):
     if controller not in CONTROLLER_CONFIGS:
         raise RuntimeError(
             f'controller must be one of {sorted(CONTROLLER_CONFIGS)}, got {controller!r}')
-    controller_file = CONTROLLER_CONFIGS[controller]
+    controller_files = CONTROLLER_CONFIGS[controller]
 
     def parameters(filename):
         rewrites = {
@@ -60,7 +62,7 @@ def launch_navigation(context):
 
     configured_params = {
         filename: parameters(filename) for filename in (
-            'planner.yaml', 'controller.yaml', controller_file, 'global_costmap.yaml',
+            'planner.yaml', 'controller.yaml', *controller_files, 'global_costmap.yaml',
             'local_costmap.yaml', 'bt_navigator.yaml', 'behaviors.yaml',
             'smoothers.yaml',
         )
@@ -68,7 +70,7 @@ def launch_navigation(context):
     # Costmaps are created by their owning servers and need their own namespaces.
     servers = [
         ('nav2_controller', 'controller_server',
-         ['controller.yaml', controller_file, 'local_costmap.yaml']),
+         ['controller.yaml', *controller_files, 'local_costmap.yaml']),
         ('nav2_smoother', 'smoother_server', ['smoothers.yaml']),
         ('nav2_planner', 'planner_server', ['planner.yaml', 'global_costmap.yaml']),
         ('nav2_behaviors', 'behavior_server', ['behaviors.yaml']),
@@ -140,12 +142,12 @@ def generate_launch_description():
         DeclareLaunchArgument('arena_name', default_value='ARENA_NASA'),
         DeclareLaunchArgument('autostart', default_value='true'),
         DeclareLaunchArgument('enable_local_lidar', default_value='false'),
+        DeclareLaunchArgument('odom_topic', default_value='/ground_truth/odom'),
         DeclareLaunchArgument(
-            'global_planner', default_value='smoothed_lazy_theta_star',
+            'global_planner', default_value=DEFAULT_PLANNER,
             description=(
                 'Global planner: smac, theta_star, or smoothed_lazy_theta_star'),
         ),
-        DeclareLaunchArgument('odom_topic', default_value='/rtabmap/icp_odom'),
         DeclareLaunchArgument(
             'controller', default_value=DEFAULT_CONTROLLER, choices=list(CONTROLLER_CONFIGS),
             description='FollowPath controller plugin configuration to load',

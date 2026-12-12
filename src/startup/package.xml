@@ -8,7 +8,9 @@
   <license>TODO: License declaration</license>
 
   <depend>twist_stamper</depend>
-  <depend>topic_tools</depend>
+  <exec_depend>twist_mux</exec_depend>
+  <exec_depend>topic_tools</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <depend>ros2_controllers</depend>
   <depend>xacro</depend>
   <depend>v4l2_camera</depend>
@@ -24,16 +26,18 @@
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>hardware_interface</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
-  <exec_depend>digdump_actions</exec_depend>
+  <exec_depend>robot_actions</exec_depend>
   <exec_depend>gstreamer</exec_depend>
   <exec_depend>robot_controller</exec_depend>
-  <exec_depend>robot_state_controller</exec_depend>
+  <exec_depend>robot_super_intelligence</exec_depend>
   <exec_depend>serial_node</exec_depend>
   <exec_depend>teleop</exec_depend>
 
   <!-- Actuator feedback and hardware LiDAR support. -->
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
   <exec_depend>serial_msgs</exec_depend>
   <exec_depend>point_lio</exec_depend>
   <exec_depend>unitree_lidar_ros2</exec_depend>

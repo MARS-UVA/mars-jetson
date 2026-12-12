@@ -27,7 +27,7 @@ def launch_nav2(context):
         ])),
         launch_arguments={
             'use_sim_time': LaunchConfiguration('use_sim_time', default='true'),
-            'odom_topic': '/rtabmap/icp_odom',
+            'odom_topic': '/ground_truth/odom',
             'arena_name': LaunchConfiguration('arena_name', default='ARENA_NASA'),
             'enable_local_lidar': LaunchConfiguration('enable_local_lidar', default='false'),
             'global_planner': LaunchConfiguration('global_planner'),
@@ -70,7 +70,7 @@ def generate_launch_description():
         'enable_local_lidar', default_value='false',
         description='Use filtered LiDAR alongside RGB-D in the local navigation costmap',
     ), DeclareLaunchArgument(
-        'global_planner', default_value='smoothed_lazy_theta_star',
+        'global_planner', default_value='smac',
         description='Global planner: smac, theta_star, or smoothed_lazy_theta_star',
     ), DeclareLaunchArgument(
         'arena_name', default_value='ARENA_NASA',
@@ -78,7 +78,7 @@ def generate_launch_description():
     ), DeclareLaunchArgument(
         # robot_navigation validates the name, so the list lives in one place.
         'controller', default_value='rpp',
-        description='Nav2 FollowPath controller when enable_nav2:=true (mppi, pnt or rpp)',
+        description='Nav2 FollowPath controller when enable_nav2:=true (mppi, pnt, rpp or rpp_rotate)',
     ), DeclareLaunchArgument(
         'enable_nav2', default_value='false',
         description='Run optional Nav2 navigation with RTAB-Map and all obstacle sensors in Gazebo',

@@ -34,10 +34,11 @@ the standalone navigation launch starts no GUI.
 
 | File | Parameters |
 | --- | --- |
-| `config/planner.yaml` | Lazy Theta* global path planner and smoothing settings |
+| `config/planner.yaml` | Smac Hybrid-A* (default), Theta* and Smoothed Lazy Theta* settings |
 | `config/controller.yaml` | Controller server, progress checker, goal checker |
 | `config/controller_mppi.yaml` | MPPI `FollowPath` plugin only (`controller:=mppi`) |
 | `config/controller_rpp.yaml` | Regulated Pure Pursuit `FollowPath` plugin only (`controller:=rpp`, default) |
+| `config/controller_rpp_rotate.yaml` | Rotation Shim overlay for RPP (`controller:=rpp_rotate`) |
 | `config/controller_pnt.yaml` | Point-and-turn `FollowPath` plugin only (`controller:=pnt`); see `src/point_and_turn_controller` |
 | `config/global_costmap.yaml` | RTAB-Map static layer and global inflation |
 | `config/local_costmap.yaml` | Local voxel/inflation layers and simulation LiDAR filter |
@@ -56,10 +57,11 @@ costmaps' nested ROS node namespaces when editing these files.
 Launch arguments:
 
 - `config_dir`: directory holding the YAML files in the table above; defaults
-  to this package's installed `config` directory. Of the
-  `controller_<name>.yaml` files, only the selected one has to exist.
-- `controller`: `rpp` (default), `mppi` or `pnt`. Loads `controller_<name>.yaml`
-  on top of `controller.yaml`; any other value is rejected. `pnt` rotates in
+  to this package's installed `config` directory. `rpp_rotate` needs both the
+  RPP file and its Rotation Shim overlay.
+- `controller`: `rpp` (default), `rpp_rotate`, `mppi` or `pnt`.
+  `rpp_rotate` adds heading alignment at path entry and at the goal, while
+  RPP still tracks reverse segments. `pnt` rotates in
   place to face each path corner and then drives straight to it, so it never
   curves through a turn; it also turns to the goal heading and backs up the
   planner's reverse segments. The plugin is always named
@@ -69,7 +71,13 @@ Launch arguments:
   [Known limitations](#known-limitations) for how RPP behaves with the current
   planner.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
-- `odom_topic`: defaults to `/rtabmap/icp_odom`; replaces the `/odom` placeholders.
+- `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
+  `theta_star`. Smac uses Reeds-Shepp paths with `reverse_penalty: 1.0` so
+  it can plan either direction without charging extra for backing up.
+  The global costmap uses `cost_scaling_factor: 2.0` across a 1.0 m inflation
+  radius. Smac's `cost_penalty: 4.0` favors routes with more clearance.
+  `theta_star` requires the `nav2_theta_star_planner` package.
+- `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.
 - `autostart`: defaults to `true` for the six managed Nav2 servers.
 - `enable_local_lidar`: defaults to `false`. When enabled, starts
   `navigation_cloud_filter` and adds its output to local obstacle observations.
@@ -90,7 +98,8 @@ path planner later can be configured independently in `planner.yaml`.
 
 Arena markers are disabled by default so navigation can run outside the arena.
 Providing a nonempty `arena_name` enables four fixed region outlines and labels
-on `/arena/markers`.
+on `/arena/markers`. Each region uses its name as the marker namespace.
+The state manager reads the `Construction zone` LINE_STRIP polygon from this topic.
 In RViz, set the fixed frame to `map` and add a MarkerArray display for that topic.
 Enable an arena on the navigation launch, or run only the visualization node:
 
@@ -113,6 +122,21 @@ The startup launch forwards `arena_name` to navigation. Omitting it disables
 markers; supplying it without `enable_nav2:=true` does not start the node.
 Both RViz configurations include an Arena regions display. Navigation RViz uses
 fixed frame `map`; the regular view keeps its existing fixed frame.
+
+## Test final heading alignment
+
+To test final heading alignment in Gazebo, launch from the workspace root
+in the Jazzy dev container with the dependencies in `package.xml` installed.
+
+```bash
+./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true controller:=rpp_rotate
+```
+
+In navigation mode, send an RViz goal in open space with a heading different
+from the approach direction. Once within the goal's XY tolerance, expect the
+rover to turn in place and report success after it reaches the requested yaw.
+The rotation shim targets up to 2.1 rad/s with 3.6 rad/s² angular acceleration.
+Short turns may finish before reaching that speed.
 
 ## Known limitations
 
