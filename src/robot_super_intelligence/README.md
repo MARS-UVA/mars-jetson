@@ -39,7 +39,7 @@ explicit transitions, initial/end states, and successful ending outcomes:
   It finishes successfully with `CONSTRUCTION_REACHED`; its deadline is a failure.
 - [`BrunoOneCycle`](robot_super_intelligence/machines/bruno_one_cycle.py)
   (`machine_name: bruno_one_cycle`) runs Excavate → TraverseToConstruction →
-  AlignToBerm → DumpMaterial → BrunoTraverseToExcavation → RunEnd.
+  AlignToBerm → BrunoEnterBerm → BrunoEarlyDump → BrunoExitBerm → BrunoTraverseToExcavation → RunEnd.
 
 - `DigTraverseDumpMachine` (`machine_name: dig_traverse_dump`): Excavate (Dig) →
   TraverseToConstruction → DumpMaterial (Dump) → RunEnd, once. Uses the goal's
@@ -237,7 +237,7 @@ ros2 run tf2_ros tf2_echo map base_link
 Launch with `./gazebo_nav_deploy.sh controller:=rpp_rotate arena_name:=ARENA_NASA`.
 After clearing E-stop in simulation, wait for the `Construction zone`, `Berm`,
 and `Excavation approach` markers on `/arena/markers`. The manager requires
-all three before accepting the mission. Each state reads its marker on entry.
+all three before accepting the mission. This cycle uses Bruno (routine 0) only.
 
 ```bash
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: bruno_one_cycle, routine_index: 0, time_limit_sec: 180.0}' --feedback
@@ -246,7 +246,7 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation
 At the construction approach, `AlignToBerm` sends an absolute `/robot_spin`
 goal using the berm's wall-facing yaw and frame. Bruno turns in place with
 blue toward the wall. A missing heading or failed spin ends the run before
-dumping. A successful dump increments `completed_cycles`.
+dumping. The cycle uses the [straight berm drives](#berm-entry-and-exit) to enter at map Y = 0.90 m and reverse to Y = 1.50 m after the sideways dump. A successful dump increments `completed_cycles`.
 
 `BrunoTraverseToExcavation` keeps the approach position and rotates the
 navigation goal 180° so orange faces into excavation. In the NASA arena,
