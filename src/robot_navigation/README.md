@@ -90,6 +90,60 @@ Mission sequencing (for example, navigate, dig, navigate, dump) can call the Nav
 navigation actions from a separate autonomy package. Replacing the geometric
 path planner later can be configured independently in `planner.yaml`.
 
+## Navigate to a region
+
+The navigation launch starts `/navigate_to_region`
+(`robot_action_interfaces/action/NavigateToRegion`). Use it when the caller
+can accept a range of arrival poses. Each goal supplies a target and its
+own tolerances. Standard RViz goals still use `/navigate_to_pose`.
+
+The server checks the latest TF pose of `base_link` in the target frame.
+Use a fixed frame such as `map`. Both absolute position errors must be within
+the supplied X and Y limits in meters. The axes follow the frame even if the
+target is rotated. Set `require_heading: true` to also check the shortest yaw
+error against `yaw` in radians. Supply a unit quaternion even when heading
+is optional because Nav2 still plans to the requested pose.
+
+If the robot is already inside, the action succeeds immediately. Otherwise
+the server forwards the nominal target to Nav2 and checks the region at
+20 Hz, publishing `current_pose` feedback. On entry it cancels its Nav2 goal,
+waits for a terminal result and checks the pose again. Canceling the region
+goal also cancels the underlying navigation. Use one navigation client at
+a time. The server rejects concurrent region requests and invalid goals.
+
+The result includes `success` and an `outcome` string. A completed request
+returns `SUCCEEDED` or `CANCELED`. Failures include `FRAME_UNAVAILABLE` for
+missing or stale TF (over 0.5 s), `SERVER_UNAVAILABLE`, `GOAL_REJECTED`,
+`NAVIGATION_FAILED` and `OUTSIDE_REGION`. The last means Nav2 finished
+outside the requested limits. Nav2's own tolerances still apply internally.
+Choose a reachable target because the server does not search for other
+destinations within the rectangle.
+
+### Check the region server
+
+Run the package tests in the Jazzy development container. These use a
+private Nav2 stand-in and synthetic transforms and need no simulator or hardware.
+
+```bash
+source setup_terminal.sh
+colcon build --symlink-install --packages-up-to robot_navigation
+source setup_terminal.sh
+colcon test --packages-select robot_navigation
+colcon test-result --test-result-base build/robot_navigation --verbose
+```
+
+Expect zero failures. For a Gazebo check, launch `./gazebo_nav_deploy.sh`
+and wait for localization. In another sourced terminal with no active goal,
+send a region covering the NASA arena to check arrival at the current pose.
+
+```bash
+ros2 action send_goal /navigate_to_region robot_action_interfaces/action/NavigateToRegion \
+  '{target_pose: {header: {frame_id: map}, pose: {position: {x: 3.44, y: 2.5}, orientation: {w: 1.0}}}, tolerance: {x: 3.44, y: 2.5, require_heading: false}}' --feedback
+```
+
+With the robot inside the arena, expect `SUCCEEDED` without a new Nav2 path.
+This action does not select a command source or change robot mode.
+
 ## Arena markers
 
 Arena markers are disabled by default so navigation can run outside the arena.

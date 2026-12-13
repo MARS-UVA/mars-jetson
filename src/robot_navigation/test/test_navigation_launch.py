@@ -83,10 +83,12 @@ def test_split_parameters_and_command_path(
         autostart=autostart, enable_local_lidar=local_lidar,
         global_planner=planner_choice,
     )
-    expected = SERVERS | {'lifecycle_manager_navigation'}
+    expected = SERVERS | {'lifecycle_manager_navigation', 'navigate_to_region'}
     if local_lidar == 'true':
         expected.add('navigation_cloud_filter')
     assert set(nodes) == expected
+    region = launch_overrides(nodes['navigate_to_region'])
+    assert region['use_sim_time'] is (sim_time == 'true')
 
     for name in SERVERS:
         server = parameters(nodes[name])[name]['ros__parameters']
@@ -222,7 +224,7 @@ def test_launch_defaults_resolve_installed_configuration():
     assert context.launch_configurations['global_planner'] == 'smac'
     nodes = expanded_nodes(config_dir=str(config))
     assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == ['SmacPlanner']
-    assert set(nodes) == SERVERS | {'lifecycle_manager_navigation'}
+    assert set(nodes) == SERVERS | {'lifecycle_manager_navigation', 'navigate_to_region'}
 
 
 def test_custom_configuration_directory(tmp_path):
@@ -244,7 +246,7 @@ def test_arena_override(sim_time):
     assert arena['arena_name'] == 'another_arena'
     assert arena['use_sim_time'] is (sim_time == 'true')
     assert set(nodes) == SERVERS | {
-        'lifecycle_manager_navigation', 'arena_markers_node', 'berm_danger'}
+        'lifecycle_manager_navigation', 'navigate_to_region', 'arena_markers_node', 'berm_danger'}
 
 
 def test_empty_arena_omits_markers():

@@ -76,7 +76,11 @@ def launch_navigation(context):
         ('nav2_bt_navigator', 'bt_navigator', ['bt_navigator.yaml']),
         ('nav2_velocity_smoother', 'velocity_smoother', ['smoothers.yaml']),
     ]
-    nodes = []
+    nodes = [Node(
+        package='robot_navigation', executable='navigate_to_region',
+        name='navigate_to_region', output='screen',
+        parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
+    )]
     arena_name = LaunchConfiguration('arena_name', default='').perform(context)
     if arena_name:
         nodes.append(Node(
