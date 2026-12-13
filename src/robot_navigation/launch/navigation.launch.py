@@ -13,10 +13,9 @@ from nav2_common.launch import ReplaceString, RewrittenYaml
 # Each file holds only the FollowPath plugin block and is loaded after
 # controller.yaml, so every controller shares the server and checker settings.
 CONTROLLER_CONFIGS = {
-    'mppi': ['controller_mppi.yaml'],
-    'pnt': ['controller_pnt.yaml'],
-    'rpp': ['controller_rpp.yaml'],
-    'rpp_rotate': ['controller_rpp.yaml', 'controller_rpp_rotate.yaml'],
+    'mppi': 'controller_mppi.yaml',
+    'pnt': 'controller_pnt.yaml',
+    'rpp': 'controller_rpp.yaml',
 }
 # startup/launch/launch.py declares the same default; a startup test checks it.
 DEFAULT_CONTROLLER = 'rpp'
@@ -41,7 +40,7 @@ def launch_navigation(context):
     if controller not in CONTROLLER_CONFIGS:
         raise RuntimeError(
             f'controller must be one of {sorted(CONTROLLER_CONFIGS)}, got {controller!r}')
-    controller_files = CONTROLLER_CONFIGS[controller]
+    controller_file = CONTROLLER_CONFIGS[controller]
 
     def parameters(filename):
         rewrites = {
@@ -62,7 +61,7 @@ def launch_navigation(context):
 
     configured_params = {
         filename: parameters(filename) for filename in (
-            'planner.yaml', 'controller.yaml', *controller_files, 'global_costmap.yaml',
+            'planner.yaml', 'controller.yaml', controller_file, 'global_costmap.yaml',
             'local_costmap.yaml', 'bt_navigator.yaml', 'behaviors.yaml',
             'smoothers.yaml',
         )
@@ -70,7 +69,7 @@ def launch_navigation(context):
     # Costmaps are created by their owning servers and need their own namespaces.
     servers = [
         ('nav2_controller', 'controller_server',
-         ['controller.yaml', *controller_files, 'local_costmap.yaml']),
+         ['controller.yaml', controller_file, 'local_costmap.yaml']),
         ('nav2_smoother', 'smoother_server', ['smoothers.yaml']),
         ('nav2_planner', 'planner_server', ['planner.yaml', 'global_costmap.yaml']),
         ('nav2_behaviors', 'behavior_server', ['behaviors.yaml']),
@@ -106,7 +105,7 @@ def launch_navigation(context):
                 'default_nav_to_pose_bt_xml': ReplaceString(
                     source_file=PathJoinSubstitution([
                         FindPackageShare('robot_navigation'), 'behavior_trees',
-                        'navigate_to_pose_thetastar.xml',
+                        'navigate_to_pose_with_replanning_and_recovery.xml',
                     ]),
                     replacements={'__DEFAULT_PLANNER__': planner_id},
                 ),

@@ -83,8 +83,10 @@ def generate_launch_description():
         output='screen',
         respawn=True,
     )
-    spin_odom_topic = IfElseSubstitution(
-        PythonExpression(["'", LaunchConfiguration('robot_backend', default='serial'), "' == 'gazebo'"]),
+    in_gazebo = PythonExpression([
+        "'", LaunchConfiguration('robot_backend', default='serial'), "' == 'gazebo'"])
+    odom_topic = IfElseSubstitution(
+        in_gazebo,
         if_value='/ground_truth/odom',
         else_value='/aft_mapped_to_init',
     )
@@ -92,7 +94,16 @@ def generate_launch_description():
         package='robot_actions',
         executable='spin',
         name='robot_spin',
-        parameters=[{'odom_topic': ParameterValue(spin_odom_topic, value_type=str)}],
+        parameters=[{'odom_topic': ParameterValue(odom_topic, value_type=str)}],
+        output='screen',
+    )
+    drive_straight = Node(
+        package='robot_actions',
+        executable='drive_straight',
+        parameters=[{
+            'odom_topic': ParameterValue(odom_topic, value_type=str),
+            'use_sim_time': ParameterValue(in_gazebo, value_type=bool),
+        }],
         output='screen',
     )
     raise_arms = Node(
@@ -353,6 +364,15 @@ def generate_launch_description():
         output="screen",
     )
     
+    # Lets the control station open the gate for a few seconds (std_msgs only,
+    # so rosbridge needs no robot_perception_interfaces).
+    apriltaggatetrigger = Node(
+        package='startup',
+        executable='apriltag_gate_trigger',
+        name='apriltag_gate_trigger',
+        output='screen',
+    )
+
     apriltaggateclient = Node(
         package='robot_perception',
         executable='AprilTagClient',
@@ -406,6 +426,7 @@ def generate_launch_description():
         controller,
         command_mux,
         spin,
+        drive_straight,
         raise_arms,
         empty_drums,
         arm_drum_mux,
@@ -417,5 +438,6 @@ def generate_launch_description():
         apriltag,
         apriltaggate,
         apriltaggateclient,
+        apriltaggatetrigger,
         *controllers
     ])

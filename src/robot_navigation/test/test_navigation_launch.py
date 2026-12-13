@@ -153,8 +153,7 @@ def test_split_parameters_and_command_path(
 PLUGINS = {
     'mppi': 'nav2_mppi_controller::MPPIController',
     'pnt': 'point_and_turn_controller::PointAndTurnController',
-    'rpp': 'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController',
-    'rpp_rotate': 'nav2_rotation_shim_controller::RotationShimController',
+    'rpp': 'nav2_rotation_shim_controller::RotationShimController',
 }
 
 
@@ -176,16 +175,16 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
     assert server['progress_checker']['movement_time_allowance'] == 20.0
     assert server['use_sim_time'] is True
     local = parameters(nodes['controller_server'])['local_costmap']['local_costmap']
-    if plugin in (PLUGINS['rpp'], PLUGINS['rpp_rotate']):
+    if plugin == PLUGINS['rpp']:
         # RPP reads obstacle distance back out of the inflation curve.
         assert (server['FollowPath']['inflation_cost_scaling_factor']
                 == local['ros__parameters']['inflation_layer']['cost_scaling_factor'])
         # RPP's own heading rotation is disabled so it can follow reverse segments.
         assert server['FollowPath']['allow_reversing'] is True
         assert server['FollowPath']['use_rotate_to_heading'] is False
-    if plugin == PLUGINS['rpp_rotate']:
         follow = server['FollowPath']
-        assert follow['primary_controller'] == PLUGINS['rpp']
+        assert follow['primary_controller'] == (
+            'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController')
         assert follow['rotate_to_goal_heading'] is True
         assert follow['use_path_orientations'] is True
     if plugin == PLUGINS['pnt']:
@@ -201,9 +200,10 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
         assert follow['allow_reversing'] is True
 
 
-def test_unknown_controller_is_rejected():
+@pytest.mark.parametrize('controller', ['dwb', 'rpp_rotate'])
+def test_unknown_controller_is_rejected(controller):
     with pytest.raises(RuntimeError, match='controller must be one of'):
-        expanded_nodes(controller='dwb')
+        expanded_nodes(controller=controller)
 
 
 def test_launch_defaults_resolve_installed_configuration():

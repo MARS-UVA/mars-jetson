@@ -85,7 +85,7 @@ def test_controller_default_matches_navigation_launch():
     assert perform_substitutions(ctx, [arguments['controller']]) == navigation_default()
 
 
-@pytest.mark.parametrize('controller', ['rpp', 'rpp_rotate'])
+@pytest.mark.parametrize('controller', ['rpp', 'mppi', 'pnt'])
 def test_controller_choice_reaches_navigation_launch(controller):
     launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
     ctx = context(enable_nav2='true', robot_backend='gazebo', enable_rtabmap='true',

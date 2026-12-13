@@ -37,6 +37,9 @@ explicit transitions, initial/end states, and successful ending outcomes:
   excavation traversal → excavate → back to construction, until the deadline.
 - `RunStartMachine` (`machine_name: run_start`): RunStart → construction traversal → RunEnd.
   It finishes successfully with `CONSTRUCTION_REACHED`; its deadline is a failure.
+- [`BrunoOneCycle`](robot_super_intelligence/machines/bruno_one_cycle.py)
+  (`machine_name: bruno_one_cycle`) runs Excavate → TraverseToConstruction →
+  AlignToBerm → BrunoEnterBerm → BrunoEarlyDump → BrunoExitBerm → BrunoTraverseToExcavation → RunEnd.
 
 - `DigTraverseDumpMachine` (`machine_name: dig_traverse_dump`): Excavate (Dig) →
   TraverseToConstruction → DumpMaterial (Dump) → RunEnd, once. Uses the goal's
@@ -149,10 +152,10 @@ unknown codes. Successful navigation and manager stop reasons are unchanged.
 Traversal dispatch failures also report `NAVIGATION_IMPOSSIBLE`; a missing arena
 destination before dispatch still reports `FAILED`.
 
-These outcomes are available for machine transitions; the existing machine
-graphs have not been wired to them. A new outcome without a corresponding
-transition currently ends the machine with `FAILED` through the runner's
-transition-error handler. No reduced-cost retry or beaching recovery is enabled.
+BrunoOneCycle ends the run with the reported navigation failure.
+Graphs missing a transition for an outcome end with `FAILED` through the
+runner's transition-error handler. No reduced-cost retry or beaching recovery
+is enabled.
 
 For a new machine, subclass `Machine` under `machines/`, defining `state_types`,
 `initial_state`, `end_state`, `transitions`, and `success_outcomes`. Export the
@@ -189,22 +192,69 @@ facing the construction wall.
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test, time_limit_sec: 120.0}' --feedback
 ```
 
-## Run
+## Berm entry and exit
 
-`one_cycle` defines its own action graph for digging, navigating to construction,
-dumping, and returning to the `Excavation approach` arena marker. It finishes with
-`EXCAVATION_REACHED`. NASA's approach is at
-`(2.5, 3.875)` in `map`, on the excavation/obstacle border halfway between the
-top wall and the pillar's upper face, facing into excavation (-X). Both arena
-destinations must be available before acceptance. The return uses the latest
-approach marker; a missing, invalid, deleted, or expired marker fails traversal.
-`completed_cycles` increments after dumping, as in DigTraverseDump; return
-failure still aborts the goal. Enable the arena publisher with
-`arena_name:=ARENA_NASA` and restart it after rebuilding `robot_navigation`.
+`berm_entry_test` uses Nav2 to stage in line with the center of the `Berm`
+marker and facing the wall. In the NASA arena, `BrunoEnterBerm` drives to
+map Y = 0.90 m, stopping 0.15 m short of the berm center for wall clearance.
+After `BrunoEarlyDump` turns back toward the wall, `BrunoExitBerm` reverses
+to the staging Y from the construction approach (1.50 m).
+
+Both legs use `/drive_straight` with a 0.01 m Y tolerance. The nominal 0.60 m
+drive has a 0.25 m allowance for staging error. Reaching the 0.85 m travel
+limit without reaching the target fails the leg. A failed entry prevents
+dumping. Check clearance during the turn as well as the straight drive.
+
+From the workspace root in the Jazzy dev container, run the Gazebo script.
+It rebuilds the shared action and its clients before launching.
 
 ```bash
-ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: one_cycle, routine_index: 0, time_limit_sec: 180.0}' --feedback
+source /opt/ros/jazzy/setup.bash
+./gazebo_nav_deploy.sh choose_sim_map:=arena_nasa_copy2.world
 ```
+
+After Nav2 is active and the arena markers are published, run in a second
+terminal in the same container:
+
+```bash
+source setup_terminal.sh
+ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
+  '{operation: 3, machine_name: berm_entry_test, time_limit_sec: 180.0}' --feedback
+```
+
+In another sourced terminal, check the Y translation at entry and exit.
+Expect `BERM_EXITED` after Bruno reaches the staging Y.
+
+```bash
+ros2 run tf2_ros tf2_echo map base_link
+```
+
+## Run
+
+### BrunoOneCycle in Gazebo
+
+Launch with `./gazebo_nav_deploy.sh arena_name:=ARENA_NASA`.
+After clearing E-stop in simulation, wait for the `Construction zone`, `Berm`,
+and `Excavation approach` markers on `/arena/markers`. The manager requires
+all three before accepting the mission. This cycle uses Bruno (routine 0) only.
+
+```bash
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: bruno_one_cycle, routine_index: 0, time_limit_sec: 180.0}' --feedback
+```
+
+At the construction approach, `AlignToBerm` sends an absolute `/robot_spin`
+goal using the berm's wall-facing yaw and frame. Bruno turns in place with
+blue toward the wall. A missing heading or failed spin ends the run before
+dumping. The cycle uses the [straight berm drives](#berm-entry-and-exit) to enter at map Y = 0.90 m and reverse to Y = 1.50 m after the sideways dump. A successful dump increments `completed_cycles`.
+
+`BrunoTraverseToExcavation` keeps the approach position and rotates the
+navigation goal 180° so orange faces into excavation. In the NASA arena,
+expect Bruno at `(2.5, 3.875)` in `map` with orange toward −X and blue toward
++X. Only successful arrival returns `EXCAVATION_REACHED`. A failed return
+aborts the mission even after a successful dump.
+
+### Other manager commands
 
 ```bash
 ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'

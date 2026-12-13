@@ -22,5 +22,6 @@ setup(
         'raise_arms = robot_actions.raise_arms:main',
         'empty_drums = robot_actions.empty_drums:main',
         'spin = robot_actions.spin:main',
+        'drive_straight = robot_actions.drive_straight:main',
     ]},
 )

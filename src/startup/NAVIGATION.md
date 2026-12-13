@@ -128,9 +128,9 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
 - **Global planner.** Smac Hybrid-A* uses Reeds-Shepp paths with forward and
   reverse segments, a 0.40 m minimum turning radius and 72 heading bins.
   The other planner choices are `theta_star` and `smoothed_lazy_theta_star`.
-- **Controller.** Regulated Pure Pursuit (RPP) follows reverse segments with
-  `allow_reversing: true`. In-place heading rotation is disabled. Use
-  `controller:=rpp_rotate` for a rotation shim that handles final alignment.
+- **Controller.** The default `rpp` uses the rotation shim for path entry
+  and final heading alignment. Regulated Pure Pursuit follows forward and
+  reverse segments with `allow_reversing: true`.
 - **Goal and progress.** Goal tolerances are 0.20 m and 0.20 rad. The progress
   checker requires 0.15 m of movement within 20 seconds.
 - **Robot dimensions.** The Gazebo collision geometry spans about 0.711 m

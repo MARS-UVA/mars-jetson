@@ -2,6 +2,11 @@
 
 For navigation goals on the RTAB-Map map, see [Optional Nav2 navigation](NAVIGATION.md).
 
+Robot startup launches `DriveStraight` with `/ground_truth/odom` in Gazebo
+and `/aft_mapped_to_init` on the other backends. To run it through the shared
+command mux in Gazebo, see
+[Berm entry and exit](../robot_super_intelligence/README.md#berm-entry-and-exit).
+
 In the dev container, build and launch from the workspace root:
 
 ```bash

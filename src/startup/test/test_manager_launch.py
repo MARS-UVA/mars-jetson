@@ -33,12 +33,19 @@ def test_robot_launch_uses_manager_and_shared_command_mux(backend):
     spin._perform_substitutions(context)
     spin_params = yaml.safe_load(Path(spin._Node__expanded_parameter_arguments[0][0]).read_text())
     assert next(iter(spin_params.values()))['ros__parameters']['odom_topic'] == expected_odom
+    drive = nodes[executables.index(('robot_actions', 'drive_straight'))]
+    drive._perform_substitutions(context)
+    drive_params = yaml.safe_load(Path(drive._Node__expanded_parameter_arguments[0][0]).read_text())
+    assert next(iter(drive_params.values()))['ros__parameters'] == {
+        'odom_topic': expected_odom, 'use_sim_time': backend == 'gazebo'}
     command_mux = next(node for node, executable in zip(nodes, executables)
                        if executable == ('twist_mux', 'twist_mux'))
     command_mux._perform_substitutions(context)
     params = [yaml.safe_load(Path(path).read_text())
               for path, _ in command_mux._Node__expanded_parameter_arguments]
     assert params[0]['/**/command_mux']['ros__parameters']['topics']['spin']['topic'] == 'cmd_vel/spin'
+    assert (params[0]['/**/command_mux']['ros__parameters']['topics']['drive_straight']['topic']
+            == 'cmd_vel/drive_straight')
     assert not any(package == 'robot_state_controller'
                    or executable in ('command_mux', 'command_watchdog')
                    for package, executable in executables)

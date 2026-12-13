@@ -31,6 +31,7 @@
   <exec_depend>robot_controller</exec_depend>
   <exec_depend>robot_super_intelligence</exec_depend>
   <exec_depend>serial_node</exec_depend>
+  <exec_depend>canivore_hardware</exec_depend>
   <exec_depend>teleop</exec_depend>
 
   <!-- Actuator feedback and hardware LiDAR support. -->
@@ -38,6 +39,11 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>robot_perception_interfaces</exec_depend>
   <exec_depend>serial_msgs</exec_depend>
   <exec_depend>point_lio</exec_depend>
   <exec_depend>unitree_lidar_ros2</exec_depend>
