@@ -62,14 +62,6 @@ def generate_launch_description():
         }],
         respawn=True
     )
-    controller = Node(
-        package='robot_controller',
-        executable='robot_controller',
-        name='robot_controller',
-        output='screen',
-        arguments=['--ros-args', '--log-level', 'WARN'],
-        respawn=True
-    )
     cmd_vel_mux = Node(
         package='topic_tools',
         executable='mux',
@@ -371,7 +363,6 @@ def generate_launch_description():
         teleop, 
         dig,
         dump,
-        controller,
         cmd_vel_mux,
         arm_drum_mux,
         robot_state_controller,
