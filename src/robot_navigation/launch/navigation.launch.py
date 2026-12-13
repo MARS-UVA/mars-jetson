@@ -19,6 +19,7 @@ CONTROLLER_CONFIGS = {
 }
 # startup/launch/launch.py declares the same default; a startup test checks it.
 DEFAULT_CONTROLLER = 'rpp'
+DEFAULT_PLANNER = 'smac'
 
 
 def launch_navigation(context):
@@ -30,7 +31,7 @@ def launch_navigation(context):
         'smoothed_lazy_theta_star': 'LazyThetaStar',
     }
     planner_choice = LaunchConfiguration(
-        'global_planner', default='smoothed_lazy_theta_star').perform(context)
+        'global_planner', default=DEFAULT_PLANNER).perform(context)
     if planner_choice not in planner_choices:
         raise RuntimeError(
             'global_planner must be one of: smac, theta_star, smoothed_lazy_theta_star')
@@ -109,7 +110,7 @@ def launch_navigation(context):
                 'default_nav_to_pose_bt_xml': ReplaceString(
                     source_file=PathJoinSubstitution([
                         FindPackageShare('robot_navigation'), 'behavior_trees',
-                        'navigate_to_pose_thetastar.xml',
+                        'navigate_to_pose_with_replanning_and_recovery.xml',
                     ]),
                     replacements={'__DEFAULT_PLANNER__': planner_id},
                 ),
@@ -145,12 +146,12 @@ def generate_launch_description():
         DeclareLaunchArgument('arena_name', default_value='ARENA_NASA'),
         DeclareLaunchArgument('autostart', default_value='true'),
         DeclareLaunchArgument('enable_local_lidar', default_value='false'),
+        DeclareLaunchArgument('odom_topic', default_value='/ground_truth/odom'),
         DeclareLaunchArgument(
-            'global_planner', default_value='smoothed_lazy_theta_star',
+            'global_planner', default_value=DEFAULT_PLANNER,
             description=(
                 'Global planner: smac, theta_star, or smoothed_lazy_theta_star'),
         ),
-        DeclareLaunchArgument('odom_topic', default_value='/rtabmap/icp_odom'),
         DeclareLaunchArgument(
             'controller', default_value=DEFAULT_CONTROLLER, choices=list(CONTROLLER_CONFIGS),
             description='FollowPath controller plugin configuration to load',

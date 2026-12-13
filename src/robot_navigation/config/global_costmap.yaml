@@ -23,7 +23,7 @@ global_costmap:
         plugin: nav2_costmap_2d::InflationLayer
         inflation_radius: 1.0
         # Match the local map: steep decay, negligible distant wall costs.
-        cost_scaling_factor: 9.5
+        cost_scaling_factor: 2.0
       # Berm keepout, toggled by berm_danger's ToggleBermObstacle service.
       keepout_filter:
         plugin: nav2_costmap_2d::KeepoutFilter
