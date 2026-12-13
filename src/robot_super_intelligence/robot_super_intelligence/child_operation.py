@@ -1,7 +1,5 @@
 """One child action at a time, including routing and cancellation races."""
 
-from action_msgs.msg import GoalStatus
-
 from .outcomes import Outcome
 
 
@@ -15,6 +13,7 @@ class ChildOperation:
         self.on_idle = on_idle
         self.active = False
         self.goal = None
+        self.operation = None
         self.reason = ''
         self.cancel_sent = False
         self.result_retry = False
@@ -30,6 +29,7 @@ class ChildOperation:
             self.finish(self.reason)
             return
         state = self.operations.get(request.operation)
+        self.operation = state
         if state is None or not state.client.server_is_ready():
             self.finish('SERVER_UNAVAILABLE')
         elif not state.valid(request):
@@ -118,9 +118,7 @@ class ChildOperation:
             self.result_error(child, error)
             return
         self.goal = None
-        succeeded = (result.status == GoalStatus.STATUS_SUCCEEDED
-                     and getattr(result.result, 'success', True))
-        self.finish(self.reason or ('SUCCESS' if succeeded else 'CHILD_FAILED'))
+        self.finish(self.reason or self.operation.result_outcome(result))
 
     def finish(self, outcome):
         def stopped(error):

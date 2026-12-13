@@ -47,6 +47,10 @@ explicit transitions, initial/end states, and successful ending outcomes:
   geometry before traversal fails the run. A navigation goal already underway
   keeps its target. Finishes with `DUMP_SUCCESS`; failures and deadlines abort.
 
+Standalone dig/dump operations and machines containing them accept `routine_index`
+`0` (Bruno), `1` (frontloader), or `2` (ground drum). Machines pass the same index
+to both dig and dump; unsupported indices are rejected before execution.
+
 These reuse the classes under `states/` and run in the robot's FULL_AUTO control
 mode. No extra node or action server is needed for a new machine. RunStart and
 DigTraverseDump receive their construction destination from arena markers.
@@ -108,12 +112,39 @@ The manager completes action goals directly from callbacks. ROS request Futures
 are handled with `add_done_callback`; only the existing service-response boundary
 uses a small async adapter so acknowledgements retain their original meaning.
 
+Navigation failures retain these categories through dispatch and traversal states:
+`PLANNING_FAILED` for Nav2 codes 208 (no valid path) and 106 (no valid control),
+`POSSIBLY_BEACHED` for code 105 (failed to make progress), and
+`NAVIGATION_IMPOSSIBLE` for all other navigation errors, including missing or
+unknown codes. Successful navigation and manager stop reasons are unchanged.
+Traversal dispatch failures also report `NAVIGATION_IMPOSSIBLE`; a missing arena
+destination before dispatch still reports `FAILED`.
+
+These outcomes are available for machine transitions; the existing machine
+graphs have not been wired to them. A new outcome without a corresponding
+transition currently ends the machine with `FAILED` through the runner's
+transition-error handler. No reduced-cost retry or beaching recovery is enabled.
+
 For a new machine, subclass `Machine` under `machines/`, defining `state_types`,
 `initial_state`, `end_state`, `transitions`, and `success_outcomes`. Export the
 class and register its string name in `MACHINES` in `machines/__init__.py`.
 No action-interface change is needed. Empty or unknown machine names are rejected.
 
 ## Run
+
+`one_cycle` follows DigTraverseDump, then navigates to the `Excavation approach`
+arena marker and finishes with `EXCAVATION_REACHED`. NASA's approach is at
+`(2.5, 3.875)` in `map`, on the excavation/obstacle border halfway between the
+top wall and the pillar's upper face, facing into excavation (-X). Both arena
+destinations must be available before acceptance. The return uses the latest
+approach marker; a missing, invalid, deleted, or expired marker fails traversal.
+`completed_cycles` increments after dumping, as in DigTraverseDump; return
+failure still aborts the goal. Enable the arena publisher with
+`arena_name:=ARENA_NASA` and restart it after rebuilding `robot_navigation`.
+
+```bash
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: one_cycle, routine_index: 0, time_limit_sec: 180.0}' --feedback
+```
 
 ```bash
 ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'
