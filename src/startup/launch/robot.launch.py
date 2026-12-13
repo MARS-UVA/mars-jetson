@@ -1,5 +1,7 @@
 import os
 
+import yaml
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
@@ -70,29 +72,35 @@ def generate_launch_description():
         arguments=['--ros-args', '--log-level', 'WARN'],
         respawn=True
     )
-    cmd_vel_mux = Node(
-        package='topic_tools',
-        executable='mux',
-        name='cmd_vel_mux',
+    control_config = os.path.join(
+        get_package_share_directory('robot_super_intelligence'), 'config', 'control.yaml')
+    command_mux = Node(
+        package='twist_mux',
+        executable='twist_mux',
+        name='command_mux',
+        remappings=[('cmd_vel_out', 'cmd_vel')],
+        parameters=[control_config],
         output='screen',
-        arguments=['/cmd_vel', '/cmd_vel/teleop', '/cmd_vel/dig', '/cmd_vel/dump', '/cmd_vel/navigation'],
-        respawn=True
+        respawn=True,
     )
+    with open(control_config, encoding='utf-8') as config_file:
+        arm_config = yaml.safe_load(config_file)['/**/arm_drum_mux']['ros__parameters']
     arm_drum_mux = Node(
         package='topic_tools',
         executable='mux',
         name='arm_drum_mux',
+        arguments=[arm_config['output_topic'], *arm_config['input_topics']],
+        parameters=[control_config],
         output='screen',
-        arguments=['/arm_drum_controller/commands', '/arm_drum_control/teleop', '/arm_drum_control/dig', '/arm_drum_control/dump', '/arm_drum_control/stop'],
-        respawn=True
+        respawn=True,
     )
-    robot_state_controller = Node(
-        package='robot_state_controller',
-        executable='robot_state_controller',
-        name='robot_state_controller',
+    state_manager = Node(
+        package='robot_super_intelligence',
+        executable='state_manager',
+        name='robot_super_intelligence',
+        parameters=[control_config],
         output='screen',
-        arguments=['--ros-args', '--log-level', 'WARN'],
-        respawn=True
+        respawn=True,
     )
     # Old WebRTC streamers. Cameras now reach the dashboard as H.264 topics over
     # rosbridge; this stays available with legacy_webrtc:=true until it is removed.
@@ -381,9 +389,9 @@ def generate_launch_description():
         dig,
         dump,
         controller,
-        cmd_vel_mux,
+        command_mux,
         arm_drum_mux,
-        robot_state_controller,
+        state_manager,
         gstreamer,
         twist_stamper,
         lidar_cropbox,

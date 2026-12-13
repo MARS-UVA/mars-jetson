@@ -3,7 +3,6 @@
 import math
 
 from autonomy_msgs.action import Dig
-from robot_control_msgs.msg import RobotState
 from serial_msgs.msg import Position
 
 from digdump_actions.server import Command, RoutineServer, run
@@ -158,7 +157,7 @@ class GroundDrumDig:
 
 class DigNode(RoutineServer):
     def __init__(self):
-        super().__init__('dig', Dig, RobotState.DIG, DEFAULTS,
+        super().__init__('dig', Dig, DEFAULTS,
                          {Dig.Goal.BRUNO_INDEX: BrunoDig,
                           Dig.Goal.FRONTLOADER_INDEX: FrontloaderDig,
                           Dig.Goal.GROUND_DRUM_INDEX: GroundDrumDig},

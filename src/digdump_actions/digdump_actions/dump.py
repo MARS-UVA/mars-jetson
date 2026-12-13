@@ -1,7 +1,7 @@
 """Bruno's selected-end dump sequence and its action server."""
 
 from autonomy_msgs.action import Dump
-from robot_control_msgs.msg import ArmControlMode, RobotState
+from robot_control_msgs.msg import ArmControlMode
 
 from digdump_actions.server import Command, RoutineServer, run
 
@@ -109,7 +109,7 @@ class GroundDrumDump:
 
 class DumpNode(RoutineServer):
     def __init__(self):
-        super().__init__('dump', Dump, RobotState.DUMP, DEFAULTS,
+        super().__init__('dump', Dump, DEFAULTS,
                          {Dump.Goal.BRUNO_INDEX: BrunoDump,
                           Dump.Goal.FRONTLOADER_INDEX: FrontloaderDump,
                           Dump.Goal.GROUND_DRUM_INDEX: GroundDrumDump})
