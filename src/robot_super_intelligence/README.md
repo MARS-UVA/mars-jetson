@@ -17,7 +17,8 @@ routing, and action supervision. Startup uses the manager and standard muxes:
 - `control_routing.py` owns mux selection, locks, stop heartbeat, mode publishing,
   and E-stop/teleop services. All three classes share the existing manager node.
 - `operations.py` owns the typed navigation, dig, and dump ROS action clients,
-  request validation, and goal construction. Machine states dispatch these operations.
+  goal validation, and the translation of standalone `/manage_robot` requests
+  into worker goals. Machine states submit the worker goals directly.
 - Standard `twist_mux` selects drive commands by priority and lock settings.
   Standard `topic_tools mux` selects the arm/drum input through its service.
 
@@ -46,13 +47,17 @@ explicit transitions, initial/end states, and successful ending outcomes:
   Goals are rejected until valid geometry is received. Deletion, expiry, or invalid
   geometry before traversal fails the run. A navigation goal already underway
   keeps its target. Finishes with `DUMP_SUCCESS`; failures and deadlines abort.
+  This mission defines its named steps, goal builders, and transitions together
+  in [`machines/dig_traverse_dump.py`](robot_super_intelligence/machines/dig_traverse_dump.py).
+  Each step dispatches one action. An unsuccessful action or missing destination
+  reports `FAILED` and ends the run.
 
 Standalone dig/dump operations and machines containing them accept `routine_index`
 `0` (Bruno), `1` (frontloader), or `2` (ground drum). Machines pass the same index
 to both dig and dump; unsupported indices are rejected before execution.
 
-These reuse the classes under `states/` and run in the robot's FULL_AUTO control
-mode. No extra node or action server is needed for a new machine. RunStart and
+These missions run in the robot's FULL_AUTO control mode. A new mission using
+existing operations can run with the existing action servers. RunStart and
 DigTraverseDump receive their construction destination from arena markers.
 FullAuto goals are rejected before execution because the current interface has no
 excavation-destination source. Its graph remains available for development and tests.
@@ -84,18 +89,93 @@ is replaced by `/manage_robot` with `operation: 3, machine_name: full_auto`.
 
 Each class in `states/` declares allowed `Outcome` values. `enter()` resets data
 for each visit; `start(dispatch, on_complete)` calls `on_complete(outcome)` when
-finished and returns immediately. States are reused across cycles. Use
-`dispatch(ManageRobot.Goal(...), on_result)` for child operations and map the
-result string to the state's outcome in `on_result`. Do not block, poll, or call `/manage_robot` recursively. `cancel()` cleans
-up local work; the manager cancels and waits for the dispatched child.
+finished and returns immediately. States are reused across cycles. Call
+`dispatch(goal, on_result)` with the worker's ROS goal, such as
+`NavigateToPose.Goal(pose=target)`, `Dig.Goal(index=routine)`, or
+`Dump.Goal(index=routine)`. Map the result string to the state's outcome in
+`on_result`. For example, `TraverseToStart` and `TraverseToCenterBerm` send
+different poses to the same Nav2 action and report distinct mission outcomes.
+`cancel()` cleans up local work. The manager cancels and waits for the
+dispatched child.
 
-For a new state, subclass `State` in `states/state.py`, export it from
+To check typed dispatch and the manager handoff, run from the workspace root
+in the ROS 2 Jazzy dev container. Use a separate ROS domain for the mock graph:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source install/local_setup.bash
+ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+  PYTHONPATH="$PWD/src/robot_super_intelligence:$PYTHONPATH" pytest -q \
+  src/robot_super_intelligence/test/test_states.py \
+  src/robot_super_intelligence/test/test_navigation_results.py \
+  src/robot_super_intelligence/test/test_bruno_early_dump.py \
+  src/robot_super_intelligence/test/test_manager.py
+```
+
+These tests use mock child action servers and exercise goal validation,
+completion, cancellation, and mux handoff without starting Gazebo or hardware.
+
+Use an `ActionStep` when the state just needs to build an action goal and report
+an outcome. See DigTraverseDump for a mission that runs through the existing
+dispatcher without a `StateIO` scope. Other machines use the class-based
+states under `states/`. To add one, subclass `State`, export it from
 `states/__init__.py`, and add it to the machine's `state_types` and explicit
 `transitions`. `start()` is abstract: incomplete states cannot be instantiated.
 Require configuration in the constructor rather than accepting missing arguments.
 Traversal states inherit `Traverse`, provide a destination callable, and declare a
 `success_outcome`. If a previously valid destination disappears during a run,
 they report `FAILED`.
+
+### Topics, timers, and outputs from a state (`state_io.py`)
+
+States that need ROS directly override `setup(self, io)`. The manager calls it
+once per run, before any state starts, with that run's `StateIO`:
+
+```python
+def setup(self, io):
+    self.io = io
+    self.position = io.subscribe(Position, 'position')        # .value, .age()
+    self.status = io.publisher(String, 'early_dump/status')   # ordinary topics only
+
+def start(self, dispatch, on_complete):
+    def ready(lease, error):
+        if error is not None:
+            on_complete(Outcome.FAILED)
+            return
+        started = self.io.now()
+        def tick():
+            if self.io.now() - started >= 4.0:
+                lease.release(lambda: on_complete(Outcome.DUMP_SUCCESS))
+            else:
+                lease.arm(front_drum=-1.0)
+        self.io.timer(0.1, tick)
+    self.io.acquire_outputs(ready)
+```
+
+- `subscribe` and `publisher` work only inside `setup`, so connections exist
+  before they are needed and nothing accumulates across cycles. Everything is
+  destroyed when the run finishes.
+- `publisher` refuses topics that reach the robot outputs (`cmd_vel*`,
+  `arm_drum_control*`, `arm_drum_controller*`, `base_controller*`, and the
+  configured routing and lock topics).
+- `timer` belongs to the running state and stops when it calls `on_complete` or
+  is canceled.
+- `acquire_outputs` asks for the outputs. The grant goes through
+  `ControlRouting.select('state')`, the same lock, drain, and mux switch used for
+  dispatched actions, onto the `cmd_vel/state` and `arm_drum_control/state`
+  inputs. `lease.arm(...)` and `lease.drive(linear, angular)` then reach the
+  robot. `lease.release(on_released)` sends zeros and locks the outputs again.
+- Cancel, E-stop, deadline, and shutdown revoke the lease: zeros are sent, the
+  state's timers stop, and further lease commands are ignored. A lease left held
+  when a state completes is released before the machine advances.
+- A dispatched operation and a lease never run together; the second one gets
+  `CHILD_BUSY` or an error.
+- If a lease receives no command for `state_command_timeout_sec` (0.5 s), zeros
+  are sent until commands resume, because the arm/drum controller has no timeout.
+- An exception in a state's subscription, timer, or lease callback fails the run.
+
+`test/fake_io.py` provides `FakeIO` for testing states without ROS: feed
+messages, grant or deny leases, and advance time to fire timers.
 
 Standalone ROS operations are separate adapters in `operations.py`. They own
 `client`, `valid(request)`, `send_goal(request, feedback, on_response)`, `source`,
@@ -130,10 +210,42 @@ For a new machine, subclass `Machine` under `machines/`, defining `state_types`,
 class and register its string name in `MACHINES` in `machines/__init__.py`.
 No action-interface change is needed. Empty or unknown machine names are rejected.
 
+## BrunoEarlyDump
+
+`states/bruno_early_dump.py` dumps at the centre of the berm early in a run.
+Starting at the berm centre facing the wall with full drums, it raises both
+arms to `DUMP_ARM_TARGET` using `position` feedback, turns `turn_angle`
+(+90 degrees by default), spins the drums in the dump direction for
+`dump_time_sec` (3-5 s, default 4), stops them, and turns back to its starting
+heading. Arms and drums are driven directly through a StateIO lease, not the
+Dump action.
+
+`BrunoEarlyDump('nav')` turns with Nav2 goals in the odometry frame;
+`BrunoEarlyDump('direct')` turns through the lease, closing the loop on `odom`
+yaw. In direct mode, less than 5 degrees of progress in 3 s, or more than 15 s,
+counts as a failed turn.
+
+- `EARLY_DUMP_SUCCESS`: every step finished.
+- `POSSIBLY_BEACHED`: a turn failed (any Nav2 failure, or a direct-mode stall
+  or timeout).
+- `FAILED`: no odometry within 2 s of starting or lost while turning, no arm
+  feedback, arms too slow to reach the dumping height, or the outputs could not
+  be leased.
+
+`DUMP_ARM_TARGET` (0.6) is a placeholder until the dumping height is measured.
+All thresholds are constructor arguments.
+
+```bash
+# Drive to the berm centre, then early-dump (Nav2 turns / direct turns).
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test, time_limit_sec: 120.0}' --feedback
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: early_dump_test_direct, time_limit_sec: 120.0}' --feedback
+```
+
 ## Run
 
-`one_cycle` follows DigTraverseDump, then navigates to the `Excavation approach`
-arena marker and finishes with `EXCAVATION_REACHED`. NASA's approach is at
+`one_cycle` defines its own action graph for digging, navigating to construction,
+dumping, and returning to the `Excavation approach` arena marker. It finishes with
+`EXCAVATION_REACHED`. NASA's approach is at
 `(2.5, 3.875)` in `map`, on the excavation/obstacle border halfway between the
 top wall and the pillar's upper face, facing into excavation (-X). Both arena
 destinations must be available before acceptance. The return uses the latest

@@ -35,7 +35,7 @@ def generate_launch_description():
         respawn=True
     )
     dig = Node(
-        package='digdump_actions',
+        package='robot_actions',
         executable='dig_node',
         name='dig_node',
         output='screen',
@@ -51,7 +51,7 @@ def generate_launch_description():
         respawn=True
     )
     dump = Node(
-        package='digdump_actions',
+        package='robot_actions',
         executable='dump_node',
         name='dump_node',
         output='screen',

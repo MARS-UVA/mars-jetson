@@ -4,7 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from autonomy_msgs.action import ManageRobot
+from geometry_msgs.msg import PoseStamped
+from nav2_msgs.action import NavigateToPose
 from robot_super_intelligence.states.state import State
 from robot_super_intelligence.states import (
     Traverse, TraverseToConstruction, TraverseToExcavation, Excavate, DumpMaterial,
@@ -20,17 +21,17 @@ from robot_super_intelligence.operations import NavigationOperation
 ])
 def test_traverse_rejects_invalid_poses(field, value):
     state = NavigationOperation(None)
-    request = ManageRobot.Goal()
-    request.target_pose.header.frame_id = 'map'
-    request.target_pose.pose.orientation.w = 1.0
-    assert state.valid(request)
+    goal = NavigateToPose.Goal()
+    goal.pose.header.frame_id = 'map'
+    goal.pose.pose.orientation.w = 1.0
+    assert state.valid(goal)
     if field == 'frame':
-        request.target_pose.header.frame_id = value
+        goal.pose.header.frame_id = value
     elif field == 'position':
-        request.target_pose.pose.position.x = value
+        goal.pose.pose.position.x = value
     else:
-        request.target_pose.pose.orientation.w = value
-    assert not state.valid(request)
+        goal.pose.pose.orientation.w = value
+    assert not state.valid(goal)
 
 
 @pytest.mark.parametrize('state_type', [State, Traverse])
@@ -57,13 +58,13 @@ def test_states_require_configuration(state_type):
     (TraverseToCenterBerm, Outcome.BERM_REACHED),
 ])
 def test_configured_traversal_dispatches_and_maps_result(state_type, expected):
-    target = ManageRobot.Goal().target_pose
+    target = PoseStamped()
     state = state_type(lambda: target)
     dispatch, complete = Mock(), Mock()
     state.start(dispatch, complete)
-    request, callback = dispatch.call_args.args
-    assert request.operation == ManageRobot.Goal.NAVIGATE
-    assert request.target_pose == target
+    goal, callback = dispatch.call_args.args
+    assert isinstance(goal, NavigateToPose.Goal)
+    assert goal.pose == target
     complete.assert_not_called()
     callback('SUCCESS')
     complete.assert_called_once_with(expected)
@@ -83,7 +84,7 @@ def test_configured_traversal_dispatches_and_maps_result(state_type, expected):
 ])
 def test_traversal_preserves_navigation_failure_category(state_type, result, expected):
     dispatch, complete = Mock(), Mock()
-    state_type(lambda: ManageRobot.Goal().target_pose).start(dispatch, complete)
+    state_type(lambda: PoseStamped()).start(dispatch, complete)
     _, callback = dispatch.call_args.args
     callback(result)
     complete.assert_called_once_with(expected)
@@ -109,7 +110,7 @@ def test_destination_lost_after_acceptance_is_a_runtime_failure():
 
 def test_run_start_validates_and_constructs_configured_states():
     request = SimpleNamespace(time_limit_sec=10.0)
-    target = ManageRobot.Goal().target_pose
+    target = PoseStamped()
     markers = SimpleNamespace(construction_goal=lambda: target)
     assert RunStartMachine.valid(request, markers)
     machine = RunStartMachine.from_goal(request, markers)

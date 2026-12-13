@@ -8,9 +8,9 @@ from autonomy_msgs.action import Dig, Dump
 from rclpy.action import GoalResponse
 from robot_control_msgs.msg import RobotState
 
-from digdump_actions.dig import BrunoDig, DEFAULTS as DIG_DEFAULTS, DigNode
-from digdump_actions.dump import BrunoDump, DEFAULTS as DUMP_DEFAULTS, DumpNode
-from digdump_actions.server import Command, RoutineServer
+from robot_actions.dig import BrunoDig, DEFAULTS as DIG_DEFAULTS, DigNode
+from robot_actions.dump import BrunoDump, DEFAULTS as DUMP_DEFAULTS, DumpNode
+from robot_actions.server import Command, RoutineServer
 
 
 class DigTests(unittest.TestCase):

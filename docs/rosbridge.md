@@ -94,7 +94,7 @@ rosbridge logging "Cannot infer topic type" on the other.
 | `/arm_control_mode` | `robot_controller` | out |
 | `/human_input_state` | `teleop` | in |
 | `/robot_state/toggle` (`std_msgs/UInt8`) | `robot_state_controller` | in |
-| `/dig`, `/dump` actions | `digdump_actions` | in |
+| `/dig`, `/dump` actions | `robot_actions` | in |
 
 Dig and dump now use separate `autonomy_msgs/action/Dig` and
 `autonomy_msgs/action/Dump` types, each with Bruno variant `index=0` and

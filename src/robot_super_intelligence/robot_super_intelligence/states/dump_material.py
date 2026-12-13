@@ -1,6 +1,6 @@
 """Dispatch a configured dump operation from a machine."""
 
-from autonomy_msgs.action import ManageRobot
+from autonomy_msgs.action import Dump
 
 from .state import State
 from ..outcomes import Outcome
@@ -15,7 +15,6 @@ class DumpMaterial(State):
         self.routine_index = routine_index
 
     def start(self, dispatch, on_complete):
-        dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DUMP,
-                                  routine_index=self.routine_index),
+        dispatch(Dump.Goal(index=self.routine_index),
                  lambda outcome: on_complete(Outcome.DUMP_SUCCESS
                      if outcome == 'SUCCESS' else Outcome.FAILED))

@@ -22,7 +22,7 @@ from rclpy.parameter import Parameter
 from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
 from robot_control_msgs.msg import RobotState
-from std_msgs.msg import Float64MultiArray
+from std_msgs.msg import Float64MultiArray, String
 from std_srvs.srv import SetBool
 from visualization_msgs.msg import Marker, MarkerArray
 
@@ -99,7 +99,7 @@ def system(request):
     logs = [tempfile.TemporaryFile(mode='w+t'), tempfile.TemporaryFile(mode='w+t')]
     twist_args = [str(Path(get_package_prefix('twist_mux')) / 'lib/twist_mux/twist_mux'),
                   *ros_args, '-r', '__node:=command_mux', '-r', 'cmd_vel_out:=cmd_vel']
-    for source in ('teleop', 'navigation', 'dig', 'dump'):
+    for source in ('teleop', 'navigation', 'dig', 'dump', 'state'):
         twist_args.extend(['-p', f'topics.{source}.timeout:=0.05'])
     twist_args.extend(['-p', 'topics.stop.timeout:=0.01'])
     with open(config, encoding='utf-8') as config_file:
@@ -415,9 +415,9 @@ def test_newer_estop_supersedes_pending_clear(system):
 def runner_factory(state):
     from robot_super_intelligence.machine_runner import MachineRunner
     from robot_super_intelligence.states import TraverseToConstruction
-    def factory(node, machine, dispatch, feedback):
+    def factory(node, machine, dispatch, feedback, io=None):
         machine.states[TraverseToConstruction] = state
-        return MachineRunner(node, machine, dispatch, feedback)
+        return MachineRunner(node, machine, dispatch, feedback, io=io)
     return factory
 
 
@@ -452,7 +452,7 @@ def test_machine_step_uses_the_internal_dispatcher_and_waits_for_cancel(system, 
     clear(s)
     class DigStep(WaitingState):
         def start(self, dispatch, on_complete):
-            dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DIG, time_limit_sec=10.0),
+            dispatch(Dig.Goal(),
                      lambda outcome: on_complete(Outcome.CONSTRUCTION_REACHED
                          if outcome == 'SUCCESS' else Outcome.FAILED))
     state = DigStep()
@@ -484,11 +484,11 @@ def test_machine_can_dispatch_successive_child_operations(system):
                 if outcome != 'SUCCESS':
                     on_complete(Outcome.FAILED)
                     return
-                dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DUMP),
+                dispatch(Dump.Goal(),
                          lambda outcome: on_complete(Outcome.CONSTRUCTION_REACHED
                              if outcome == 'SUCCESS' else Outcome.FAILED))
 
-            dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.DIG), dug)
+            dispatch(Dig.Goal(), dug)
 
     with patch('robot_super_intelligence.manager.MachineRunner', runner_factory(DigThenDump())):
         goal = s.send('run_start')
@@ -625,6 +625,8 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
         ManageRobot.Goal.DIG, ManageRobot.Goal.NAVIGATE, ManageRobot.Goal.DUMP)]
     s.until(lambda: dig.goal is not None)
     assert not nav.requested and not dump.requested
+    assert s.manager.run.io is None
+    assert s.manager.run.state == 'Excavate'
     assert dig.request.index == routine_index
     # Read the latest published geometry after digging, not at parent acceptance.
     s.construction.pose.position.x = marker_shift
@@ -634,6 +636,7 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
     dig.finish()
     s.until(lambda: nav.goal is not None)
     assert not dump.requested
+    assert s.manager.run.state == 'TraverseToConstruction'
     assert nav.request.pose.header.frame_id == 'map'
     assert nav.request.pose.pose.position.x == pytest.approx(5.38 + marker_shift)
     assert nav.request.pose.pose.position.y == 1.5
@@ -641,6 +644,7 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
     assert nav.request.pose.pose.orientation.w == pytest.approx(2**-0.5)
     nav.finish()
     s.until(lambda: dump.goal is not None)
+    assert s.manager.run.state == 'DumpMaterial'
     assert dump.request.index == routine_index
     dump.finish()
     response = result(s, goal)
@@ -766,3 +770,390 @@ def test_machine_can_be_registered_under_a_new_name_without_interface_changes(sy
         response = result(s, goal)
     assert response.status == GoalStatus.STATUS_SUCCEEDED
     assert response.result.outcome == 'CONSTRUCTION_REACHED'
+
+
+# Machine states with direct ROS access through StateIO.
+
+from robot_super_intelligence.machine import Machine
+from robot_super_intelligence.states import RunEnd
+from robot_super_intelligence.states.state import State as BaseState
+
+
+class LeaseState(BaseState):
+    """Lease the outputs and stream a drum and drive command until told to finish."""
+
+    outcomes = frozenset({Outcome.CONSTRUCTION_REACHED, Outcome.FAILED})
+
+    def __init__(self, drum=0.5, linear=0.0, dispatch_while_held=False, motor_publisher=False):
+        self.drum = drum
+        self.linear = linear
+        self.dispatch_while_held = dispatch_while_held
+        self.motor_publisher = motor_publisher
+        self.dispatch_outcome = None
+
+    def setup(self, io):
+        self.io = io
+        self.input = io.subscribe(String, 'state_io_test/input')
+        self.status = io.publisher(String, 'state_io_test/status')
+        if self.motor_publisher:
+            io.publisher(Float64MultiArray, 'arm_drum_control/dump')
+
+    def enter(self):
+        self.lease = None
+        self.error = None
+        self.on_complete = None
+
+    def start(self, dispatch, on_complete):
+        self.on_complete = on_complete
+
+        def ready(lease, error):
+            self.lease, self.error = lease, error
+            if error is not None:
+                on_complete(Outcome.FAILED)
+                return
+
+            def tick():
+                lease.arm(front_drum=self.drum)
+                lease.drive(linear=self.linear)
+
+            self.io.timer(0.02, tick)
+            if self.dispatch_while_held:
+                dispatch(Dig.Goal(),
+                         lambda outcome: setattr(self, 'dispatch_outcome', outcome))
+
+        self.io.acquire_outputs(ready)
+
+    def finish(self, release=True):
+        if release:
+            self.lease.release(lambda: self.on_complete(Outcome.CONSTRUCTION_REACHED))
+        else:
+            self.on_complete(Outcome.CONSTRUCTION_REACHED)
+
+
+def register_lease_machine(s, state):
+    class LeaseMachine(Machine):
+        state_types = (LeaseState, RunEnd)
+        initial_state = LeaseState
+        end_state = RunEnd
+        success_outcomes = frozenset({Outcome.CONSTRUCTION_REACHED})
+        transitions = {
+            (LeaseState, Outcome.CONSTRUCTION_REACHED): RunEnd,
+            (LeaseState, Outcome.FAILED): RunEnd,
+        }
+
+        @classmethod
+        def from_goal(cls, request, arena_markers=None):
+            return cls(request.time_limit_sec, states={LeaseState: state, RunEnd: RunEnd()})
+
+    s.manager.machines['lease_test'] = LeaseMachine
+
+
+def leased_commands(s):
+    commands = []
+    s.node.create_subscription(Float64MultiArray, 'arm_drum_control/state', commands.append, 100)
+    return commands
+
+
+def spin_for(s, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        s.executor.spin_once(timeout_sec=0.01)
+
+
+DRUM = [0.0, 0.0, 0.5, 0.0]
+
+
+def test_state_lease_reaches_outputs_and_state_topics_work(system):
+    s = system
+    clear(s)
+    state = LeaseState(linear=0.2)
+    register_lease_machine(s, state)
+    status = []
+    s.node.create_subscription(String, 'state_io_test/status', status.append, 10)
+    goal = s.send('lease_test')
+    assert goal.accepted
+    s.until(lambda: s.arms and list(s.arms[-1].data) == DRUM)
+    s.until(lambda: s.velocities and s.velocities[-1].linear.x == pytest.approx(0.2))
+    assert s.manager.run.io.lease_busy
+    assert not s.manager.control.outputs_locked
+
+    source = s.node.create_publisher(String, 'state_io_test/input', 10)
+    s.until(lambda: source.get_subscription_count() > 0)
+    source.publish(String(data='hello'))
+    s.until(lambda: state.input.value is not None)
+    assert state.input.value.data == 'hello'
+    state.status.publish(String(data='spinning'))
+    s.until(lambda: status)
+
+    state.finish()
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert response.result.outcome == 'CONSTRUCTION_REACHED'
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    s.until(lambda: s.velocities[-1].linear.x == 0.0)
+    assert s.manager.control.mode == RobotState.TELEOP
+    assert not s.manager.busy
+    # The run's subscription is destroyed with it.
+    s.until(lambda: source.get_subscription_count() == 0)
+
+
+@pytest.mark.parametrize('stop, status, outcome', [
+    ('estop', GoalStatus.STATUS_ABORTED, 'ESTOP'),
+    ('cancel', GoalStatus.STATUS_CANCELED, 'CANCELED'),
+    ('deadline', GoalStatus.STATUS_ABORTED, 'TIME_LIMIT_REACHED'),
+])
+def test_stopping_a_run_revokes_a_held_lease(system, stop, status, outcome):
+    s = system
+    clear(s)
+    state = LeaseState()
+    register_lease_machine(s, state)
+    commands = leased_commands(s)
+    goal = s.send('lease_test', limit=1.0 if stop == 'deadline' else 10.0)
+    s.until(lambda: s.arms and list(s.arms[-1].data) == DRUM)
+    if stop == 'estop':
+        assert s.call(s.estop, True).success
+    elif stop == 'cancel':
+        cancel = goal.cancel_goal_async()
+        s.until(cancel.done)
+    response = result(s, goal)
+    assert response.status == status
+    assert response.result.outcome == outcome
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    assert not state.lease.active
+    assert not s.manager.busy
+    # The state's timer is gone: nothing but zeros reaches its topic afterwards.
+    s.until(lambda: commands and list(commands[-1].data) == [0.0] * 4)
+    sent = len(commands)
+    spin_for(s, 0.2)
+    assert all(list(c.data) == [0.0] * 4 for c in commands[sent:])
+    assert list(s.arms[-1].data) == [0.0] * 4
+
+
+def test_cancel_while_the_lease_is_being_granted_never_unlocks(system):
+    s = system
+    clear(s)
+    state = LeaseState()
+    register_lease_machine(s, state)
+    goal = s.send('lease_test')
+    s.until(lambda: s.manager.run is not None and s.manager.run.io is not None
+            and s.manager.run.io.lease_busy)
+    assert state.lease is None
+    cancel = goal.cancel_goal_async()
+    unlocked = []
+    def watch():
+        if not s.manager.control.outputs_locked and s.manager.busy:
+            unlocked.append(True)
+        return cancel.done() and not s.manager.busy
+    s.until(watch)
+    assert result(s, goal).status == GoalStatus.STATUS_CANCELED
+    assert state.lease is None
+    assert not unlocked
+    assert not any(list(a.data) == DRUM for a in s.arms)
+
+
+def test_dispatch_is_refused_while_a_state_holds_the_lease(system):
+    s = system
+    clear(s)
+    state = LeaseState(dispatch_while_held=True)
+    register_lease_machine(s, state)
+    goal = s.send('lease_test')
+    s.until(lambda: state.dispatch_outcome is not None)
+    assert state.dispatch_outcome == 'CHILD_BUSY'
+    assert s.routines[ManageRobot.Goal.DIG].goal is None
+    assert state.lease.active
+    state.finish()
+    assert result(s, goal).status == GoalStatus.STATUS_SUCCEEDED
+
+
+def test_completing_without_releasing_still_zeroes_and_locks(system):
+    s = system
+    clear(s)
+    state = LeaseState()
+    register_lease_machine(s, state)
+    commands = leased_commands(s)
+    goal = s.send('lease_test')
+    s.until(lambda: s.arms and list(s.arms[-1].data) == DRUM)
+    state.finish(release=False)
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert not state.lease.active
+    s.until(lambda: commands and list(commands[-1].data) == [0.0] * 4)
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    assert s.manager.control.mode == RobotState.TELEOP
+
+
+def test_states_cannot_publish_on_motor_topics(system):
+    s = system
+    clear(s)
+    register_lease_machine(s, LeaseState(motor_publisher=True))
+    goal = s.send('lease_test')
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'FAILED'
+    assert not s.manager.busy
+    assert not any(list(a.data) == DRUM for a in s.arms)
+
+
+# BrunoEarlyDump end to end through the real muxes.
+
+import math
+
+from nav_msgs.msg import Odometry
+from serial_msgs.msg import Position
+
+from robot_super_intelligence.states import BrunoEarlyDump
+from robot_super_intelligence.states.bruno_early_dump import wrap, yaw_of
+
+
+class SimBruno:
+    """Turns with the drive mux output and moves the arms with the arm mux output."""
+
+    def __init__(self, s, turn_scale=1.0, arm_rate=0.3):
+        self.s = s
+        self.turn_scale = turn_scale
+        self.arm_rate = arm_rate
+        self.yaw = 0.0
+        self.max_yaw = 0.0
+        self.front = self.back = 0.9
+        self.velocity = (None, 0.0)
+        self.last = time.monotonic()
+        self.odom_pub = s.node.create_publisher(Odometry, 'odom', 10)
+        self.position_pub = s.node.create_publisher(Position, 'position', 10)
+        s.node.create_subscription(Twist, 'cmd_vel', self.on_velocity, 10)
+        s.node.create_timer(0.02, self.step)
+
+    def on_velocity(self, message):
+        self.velocity = (time.monotonic(), message.angular.z)
+
+    def step(self):
+        now = time.monotonic()
+        dt, self.last = now - self.last, now
+        stamp, angular = self.velocity
+        # Like the wheel controller's cmd_vel_timeout.
+        if stamp is not None and now - stamp < 0.5:
+            self.yaw = wrap(self.yaw + angular * self.turn_scale * dt)
+            self.max_yaw = max(self.max_yaw, self.yaw)
+        # The arm/drum velocity controller holds its last command.
+        arm = list(self.s.arms[-1].data) if self.s.arms else [0.0] * 4
+        self.front = max(0.0, self.front - arm[0] * self.arm_rate * dt)
+        self.back = max(0.0, self.back - arm[1] * self.arm_rate * dt)
+        odom = Odometry()
+        odom.header.frame_id = 'odom'
+        odom.pose.pose.orientation.z = math.sin(self.yaw / 2.0)
+        odom.pose.pose.orientation.w = math.cos(self.yaw / 2.0)
+        self.odom_pub.publish(odom)
+        self.position_pub.publish(Position(
+            front_actuator_position=self.front, back_actuator_position=self.back))
+
+
+def register_early_dump_machine(s, state):
+    class EarlyDumpOnly(Machine):
+        state_types = (BrunoEarlyDump, RunEnd)
+        initial_state = BrunoEarlyDump
+        end_state = RunEnd
+        success_outcomes = frozenset({Outcome.EARLY_DUMP_SUCCESS})
+        transitions = {(BrunoEarlyDump, outcome): RunEnd for outcome in BrunoEarlyDump.outcomes}
+
+        @classmethod
+        def from_goal(cls, request, arena_markers=None):
+            return cls(request.time_limit_sec, states={BrunoEarlyDump: state, RunEnd: RunEnd()})
+
+    s.manager.machines['early_dump_only'] = EarlyDumpOnly
+
+
+DUMPING = [0.0, 0.0, -1.0, -1.0]
+
+
+def test_early_dump_direct_rotation_end_to_end(system):
+    s = system
+    clear(s)
+    robot = SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('direct', dump_time_sec=3.0))
+    goal = s.send('early_dump_only', limit=40.0)
+    assert goal.accepted
+    s.until(lambda: any(list(a.data) == DUMPING for a in s.arms), timeout=15)
+    # The drums only spin once the arms are up and Bruno has turned.
+    assert max(robot.front, robot.back) <= 0.6
+    assert robot.yaw == pytest.approx(math.pi / 2, abs=0.08)
+    future = goal.get_result_async()
+    s.until(future.done, timeout=15)
+    response = future.result()
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert response.result.outcome == 'EARLY_DUMP_SUCCESS'
+    assert robot.yaw == pytest.approx(0.0, abs=0.08)
+    assert robot.max_yaw == pytest.approx(math.pi / 2, abs=0.1)
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    assert s.manager.control.mode == RobotState.TELEOP
+    assert not s.manager.busy
+
+
+def test_early_dump_direct_rotation_that_cannot_turn_is_possibly_beached(system):
+    s = system
+    clear(s)
+    SimBruno(s, turn_scale=0.0)
+    register_early_dump_machine(s, BrunoEarlyDump('direct', dump_time_sec=3.0))
+    goal = s.send('early_dump_only', limit=40.0)
+    future = goal.get_result_async()
+    s.until(future.done, timeout=20)
+    response = future.result()
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'POSSIBLY_BEACHED'
+    assert not any(list(a.data) == DUMPING for a in s.arms)
+    s.until(lambda: s.velocities and s.velocities[-1].angular.z == 0.0)
+
+
+def test_estop_while_dumping_stops_the_drums(system):
+    s = system
+    clear(s)
+    SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('direct', dump_time_sec=5.0))
+    goal = s.send('early_dump_only', limit=40.0)
+    s.until(lambda: s.arms and list(s.arms[-1].data) == DUMPING, timeout=15)
+    assert s.call(s.estop, True).success
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'ESTOP'
+    s.until(lambda: list(s.arms[-1].data) == [0.0] * 4)
+    spin_for(s, 0.3)
+    assert list(s.arms[-1].data) == [0.0] * 4
+
+
+def test_early_dump_navigation_rotation_end_to_end(system):
+    s = system
+    clear(s)
+    robot = SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('nav', dump_time_sec=3.0))
+    navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    goal = s.send('early_dump_only', limit=40.0)
+    s.until(lambda: navigate.goal is not None, timeout=10)
+    first = navigate.goal
+    target = navigate.request.pose
+    assert target.header.frame_id == 'odom'
+    assert yaw_of(target.pose.orientation) == pytest.approx(math.pi / 2)
+    assert max(robot.front, robot.back) <= 0.6
+    assert not any(list(a.data) == DUMPING for a in s.arms)
+    robot.yaw = math.pi / 2  # Nav2 turned the robot.
+    navigate.finish()
+    s.until(lambda: navigate.goal is not first, timeout=10)
+    assert any(list(a.data) == DUMPING for a in s.arms)
+    assert yaw_of(navigate.request.pose.pose.orientation) == pytest.approx(0.0)
+    navigate.finish()
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert response.result.outcome == 'EARLY_DUMP_SUCCESS'
+    assert list(s.arms[-1].data) == [0.0] * 4
+
+
+def test_early_dump_navigation_failure_is_possibly_beached(system):
+    s = system
+    clear(s)
+    SimBruno(s)
+    register_early_dump_machine(s, BrunoEarlyDump('nav', dump_time_sec=3.0))
+    navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    goal = s.send('early_dump_only', limit=40.0)
+    s.until(lambda: navigate.goal is not None, timeout=10)
+    navigate.finish(success=False, error_code=105)  # FAILED_TO_MAKE_PROGRESS
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'POSSIBLY_BEACHED'
+    assert not any(list(a.data) == DUMPING for a in s.arms)

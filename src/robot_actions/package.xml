@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>digdump_actions</name>
+  <name>robot_actions</name>
   <version>0.0.0</version>
-  <description>Separate Python dig and dump action servers with Bruno routines.</description>
+  <description>ROS 2 action servers for robot-specific operations.</description>
   <maintainer email="ericzn248@gmail.com">MARS</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_python</buildtool_depend>
@@ -10,6 +10,7 @@
   <exec_depend>action_msgs</exec_depend>
   <exec_depend>autonomy_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>robot_action_interfaces</exec_depend>
   <exec_depend>robot_control_msgs</exec_depend>
   <exec_depend>serial_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>

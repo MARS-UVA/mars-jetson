@@ -6,6 +6,13 @@ from abc import ABC, abstractmethod
 class State(ABC):
     outcomes = frozenset()
 
+    def setup(self, io):
+        """Create subscriptions and publishers once per run, before any state starts.
+
+        ``io`` is a StateIO. Keep a reference to use its timers and output
+        lease from start(); everything it creates is cleaned up for you.
+        """
+
     def enter(self):
         """Reset per-invocation data; state objects are reused across cycles."""
 

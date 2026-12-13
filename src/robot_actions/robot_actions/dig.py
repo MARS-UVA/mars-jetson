@@ -5,7 +5,7 @@ import math
 from autonomy_msgs.action import Dig
 from serial_msgs.msg import Position
 
-from digdump_actions.server import Command, RoutineServer, run
+from robot_actions.server import Command, RoutineServer, run
 
 
 DEFAULTS = {

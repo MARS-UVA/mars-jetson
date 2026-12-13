@@ -13,6 +13,13 @@ from .outcomes import Outcome
 
 
 class Operation:
+    def valid_request(self, request):
+        return self.valid(self.goal_from_request(request))
+
+    def send_goal(self, goal, feedback, on_response):
+        future = self.client.send_goal_async(goal, feedback_callback=feedback)
+        future.add_done_callback(on_response)
+
     def result_outcome(self, response):
         succeeded = (response.status == GoalStatus.STATUS_SUCCEEDED
                      and getattr(response.result, 'success', True))
@@ -20,23 +27,22 @@ class Operation:
 
 
 class NavigationOperation(Operation):
+    goal_type = NavigateToPose.Goal
     source = 'navigation'
     mode = RobotState.NAVIGATION
 
     def __init__(self, node):
         self.client = ActionClient(node, NavigateToPose, 'navigate_to_pose') if node else None
 
-    def valid(self, request):
-        pose = request.target_pose
+    def goal_from_request(self, request):
+        return NavigateToPose.Goal(pose=request.target_pose)
+
+    def valid(self, goal):
+        pose = goal.pose
         p, q = pose.pose.position, pose.pose.orientation
         values = (p.x, p.y, p.z, q.x, q.y, q.z, q.w)
         return (bool(pose.header.frame_id) and all(math.isfinite(v) for v in values)
                 and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1.0) < 1e-3)
-
-    def send_goal(self, request, feedback, on_response):
-        future = self.client.send_goal_async(
-            NavigateToPose.Goal(pose=request.target_pose), feedback_callback=feedback)
-        future.add_done_callback(on_response)
 
     def result_outcome(self, response):
         if super().result_outcome(response) == 'SUCCESS':
@@ -50,34 +56,32 @@ class NavigationOperation(Operation):
 
 
 class DigOperation(Operation):
+    goal_type = Dig.Goal
     source = 'dig'
     mode = RobotState.DIG
 
     def __init__(self, node):
         self.client = ActionClient(node, Dig, 'dig') if node else None
 
-    def valid(self, request):
-        return request.routine_index in (
-            Dig.Goal.BRUNO_INDEX, Dig.Goal.FRONTLOADER_INDEX, Dig.Goal.GROUND_DRUM_INDEX)
+    def goal_from_request(self, request):
+        return Dig.Goal(index=request.routine_index)
 
-    def send_goal(self, request, feedback, on_response):
-        future = self.client.send_goal_async(
-            Dig.Goal(index=request.routine_index), feedback_callback=feedback)
-        future.add_done_callback(on_response)
+    def valid(self, goal):
+        return goal.index in (
+            Dig.Goal.BRUNO_INDEX, Dig.Goal.FRONTLOADER_INDEX, Dig.Goal.GROUND_DRUM_INDEX)
 
 
 class DumpOperation(Operation):
+    goal_type = Dump.Goal
     source = 'dump'
     mode = RobotState.DUMP
 
     def __init__(self, node):
         self.client = ActionClient(node, Dump, 'dump') if node else None
 
-    def valid(self, request):
-        return request.routine_index in (
-            Dump.Goal.BRUNO_INDEX, Dump.Goal.FRONTLOADER_INDEX, Dump.Goal.GROUND_DRUM_INDEX)
+    def goal_from_request(self, request):
+        return Dump.Goal(index=request.routine_index)
 
-    def send_goal(self, request, feedback, on_response):
-        future = self.client.send_goal_async(
-            Dump.Goal(index=request.routine_index), feedback_callback=feedback)
-        future.add_done_callback(on_response)
+    def valid(self, goal):
+        return goal.index in (
+            Dump.Goal.BRUNO_INDEX, Dump.Goal.FRONTLOADER_INDEX, Dump.Goal.GROUND_DRUM_INDEX)

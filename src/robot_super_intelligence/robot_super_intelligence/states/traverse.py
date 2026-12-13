@@ -2,7 +2,7 @@
 
 from abc import abstractmethod
 
-from autonomy_msgs.action import ManageRobot
+from nav2_msgs.action import NavigateToPose
 
 from .state import State
 from ..outcomes import Outcome
@@ -28,8 +28,7 @@ class Traverse(State):
         if target is None:
             on_complete(Outcome.FAILED)
             return
-        dispatch(ManageRobot.Goal(operation=ManageRobot.Goal.NAVIGATE,
-                                  target_pose=target),
+        dispatch(NavigateToPose.Goal(pose=target),
                  lambda outcome: on_complete(self.navigation_outcome(outcome)))
 
     def navigation_outcome(self, outcome):

@@ -1,4 +1,4 @@
-"""Action lifecycle and command publishing shared by the two routines."""
+"""Action lifecycle and command publishing shared by Dig and Dump."""
 
 from dataclasses import dataclass
 
