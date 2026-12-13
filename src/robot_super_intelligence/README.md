@@ -210,7 +210,7 @@ It rebuilds the shared action and its clients before launching.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-./gazebo_nav_deploy.sh controller:=rpp_rotate choose_sim_map:=arena_nasa_copy2.world
+./gazebo_nav_deploy.sh choose_sim_map:=arena_nasa_copy2.world
 ```
 
 After Nav2 is active and the arena markers are published, run in a second
@@ -234,7 +234,7 @@ ros2 run tf2_ros tf2_echo map base_link
 
 ### BrunoOneCycle in Gazebo
 
-Launch with `./gazebo_nav_deploy.sh controller:=rpp_rotate arena_name:=ARENA_NASA`.
+Launch with `./gazebo_nav_deploy.sh arena_name:=ARENA_NASA`.
 After clearing E-stop in simulation, wait for the `Construction zone`, `Berm`,
 and `Excavation approach` markers on `/arena/markers`. The manager requires
 all three before accepting the mission. This cycle uses Bruno (routine 0) only.

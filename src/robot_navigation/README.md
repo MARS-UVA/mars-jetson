@@ -37,8 +37,7 @@ the standalone navigation launch starts no GUI.
 | `config/planner.yaml` | Smac Hybrid-A* (default), Theta* and Smoothed Lazy Theta* settings |
 | `config/controller.yaml` | Controller server, progress checker, goal checker |
 | `config/controller_mppi.yaml` | MPPI `FollowPath` plugin only (`controller:=mppi`) |
-| `config/controller_rpp.yaml` | Regulated Pure Pursuit `FollowPath` plugin only (`controller:=rpp`, default) |
-| `config/controller_rpp_rotate.yaml` | Rotation Shim overlay for RPP (`controller:=rpp_rotate`) |
+| `config/controller_rpp.yaml` | Rotation shim with Regulated Pure Pursuit (`controller:=rpp`, default) |
 | `config/controller_pnt.yaml` | Point-and-turn `FollowPath` plugin only (`controller:=pnt`); see `src/point_and_turn_controller` |
 | `config/global_costmap.yaml` | RTAB-Map static layer and global inflation |
 | `config/local_costmap.yaml` | Local voxel/inflation layers and simulation LiDAR filter |
@@ -57,19 +56,16 @@ costmaps' nested ROS node namespaces when editing these files.
 Launch arguments:
 
 - `config_dir`: directory holding the YAML files in the table above; defaults
-  to this package's installed `config` directory. `rpp_rotate` needs both the
-  RPP file and its Rotation Shim overlay.
-- `controller`: `rpp` (default), `rpp_rotate`, `mppi` or `pnt`.
-  `rpp_rotate` adds heading alignment at path entry and at the goal, while
-  RPP still tracks reverse segments. `pnt` rotates in
+  to this package's installed `config` directory.
+- `controller` selects `rpp` (default), `mppi` or `pnt`.
+  The default uses the rotation shim for path entry and final alignment.
+  RPP tracks forward and reverse segments. `pnt` rotates in
   place to face each path corner and then drives straight to it, so it never
   curves through a turn; it also turns to the goal heading and backs up the
   planner's reverse segments. The plugin is always named
   `FollowPath`, so the behavior trees are unchanged. The startup launch
   declares the same default and forwards the argument, for example
-  `./deploy.sh ... enable_nav2:=true controller:=mppi`. See
-  [Known limitations](#known-limitations) for how RPP behaves with the current
-  planner.
+  `./deploy.sh ... enable_nav2:=true controller:=mppi`.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
 - `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
   `theta_star`. Smac uses Reeds-Shepp paths with `reverse_penalty: 1.0` so
@@ -129,7 +125,7 @@ To test final heading alignment in Gazebo, launch from the workspace root
 in the Jazzy dev container with the dependencies in `package.xml` installed.
 
 ```bash
-./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true controller:=rpp_rotate
+./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true
 ```
 
 In navigation mode, send an RViz goal in open space with a heading different
@@ -138,20 +134,6 @@ rover to turn in place and report success after it reaches the requested yaw.
 The rotation shim targets up to 2.1 rad/s with 3.6 rad/s² angular acceleration.
 Short turns may finish before reaching that speed.
 
-## Known limitations
-
-- **RPP does not turn in place** (`controller:=rpp`, the default). Smac
-  Hybrid-A* plans REEDS_SHEPP paths with reverse segments, so
-  `controller_rpp.yaml` sets `allow_reversing: true`. RPP cannot combine that with
-  `use_rotate_to_heading`, which is therefore off. As a result:
-  - At sharp corners RPP curves through the turn, slowed by its curvature
-    regulation, instead of stopping and rotating.
-  - At the goal it does not rotate to the final heading. It reaches the
-    shared 0.20 rad yaw tolerance only if it arrives already facing that
-    way, which is likely on a path that ends along its last segment but not
-    with an arbitrary goal orientation.
-  - It also backs up whenever the lookahead point falls behind the robot.
-
-  Revisit when the piecewise-linear global planner replaces Smac Hybrid-A*
-  (see the TODO in `controller_rpp.yaml`). If that planner emits no reverse
-  segments, restore the defaults: rotate-to-heading on, reversing off.
+RPP follows curved paths through corners. To check reverse tracking, place
+a goal directly behind the rover in open space with the same heading. Expect
+the rover to back up when Smac plans a reverse segment.
