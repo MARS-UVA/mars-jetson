@@ -105,7 +105,7 @@ def launch_navigation(context):
                 'default_nav_to_pose_bt_xml': ReplaceString(
                     source_file=PathJoinSubstitution([
                         FindPackageShare('robot_navigation'), 'behavior_trees',
-                        'navigate_to_pose_thetastar.xml',
+                        'navigate_to_pose_with_replanning_and_recovery.xml',
                     ]),
                     replacements={'__DEFAULT_PLANNER__': planner_id},
                 ),
