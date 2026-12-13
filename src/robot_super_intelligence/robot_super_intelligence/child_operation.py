@@ -4,11 +4,8 @@ from .outcomes import Outcome
 
 
 class ChildOperation:
-    def __init__(self, node, control, operations, on_feedback, on_failure, on_idle,
-                 blocked=lambda: False):
+    def __init__(self, node, control, operations, on_feedback, on_failure, on_idle):
         self.node = node
-        # True while something else, such as a state's output lease, owns the outputs.
-        self.blocked = blocked
         self.control = control
         self.operations = operations
         self.on_feedback = on_feedback
@@ -21,13 +18,14 @@ class ChildOperation:
         self.cancel_sent = False
         self.result_retry = False
 
-    def start(self, goal, on_complete):
+    def start(self, goal, on_complete, *, include_result=False):
         """Report an outcome after the child is terminal and its source released."""
-        if self.active or self.blocked():
-            on_complete('CHILD_BUSY')
+        complete = on_complete if include_result else lambda outcome, _result: on_complete(outcome)
+        if self.active:
+            complete('CHILD_BUSY', None)
             return
         self.active = True
-        self.on_complete = on_complete
+        self.on_complete = complete
         if self.reason:
             self.finish(self.reason)
             return
@@ -121,9 +119,9 @@ class ChildOperation:
             self.result_error(child, error)
             return
         self.goal = None
-        self.finish(self.reason or self.operation.result_outcome(result))
+        self.finish(self.reason or self.operation.result_outcome(result), result.result)
 
-    def finish(self, outcome):
+    def finish(self, outcome, result=None):
         def stopped(error):
             if not self.active:
                 return
@@ -132,7 +130,7 @@ class ChildOperation:
                 self.node.get_logger().error(f'Cannot release child source: {error}')
                 self.on_failure(Outcome.FAILED.value)
             try:
-                self.on_complete(self.reason or outcome)
+                self.on_complete(self.reason or outcome, result)
             except Exception as error:
                 self.node.get_logger().error(f'Child completion callback failed: {error}')
                 self.on_failure(Outcome.FAILED.value)

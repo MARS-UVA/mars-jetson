@@ -10,7 +10,7 @@ from teleop.teleop import TeleopNode
 
 
 @pytest.mark.parametrize('state', [RobotState.DIG, RobotState.DUMP, RobotState.NAVIGATION,
-                                   RobotState.FULL_AUTO, RobotState.ESTOP, RobotState.IDLE])
+                                   RobotState.FULL_AUTO, RobotState.ESTOP])
 def test_inactive_teleop_does_not_publish_stop_commands(state):
     node = SimpleNamespace(robot_state=RobotState(state=state),
                            _cmd_vel_publisher=Mock(), _arm_drum_control_publisher=Mock())

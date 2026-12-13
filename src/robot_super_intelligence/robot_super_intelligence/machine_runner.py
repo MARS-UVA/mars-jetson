@@ -2,23 +2,12 @@
 
 from .outcomes import Outcome
 
-class _NoIO:
-    """Scope hooks for runners without StateIO, such as unit tests."""
-
-    def begin_scope(self):
-        pass
-
-    def end_scope(self, then):
-        then()
-
-
 class MachineRunner:
-    def __init__(self, node, machine, dispatch, feedback, io=None):
+    def __init__(self, node, machine, dispatch, feedback):
         self.node = node
         self.machine = machine
         self.dispatch = dispatch
         self.feedback = feedback
-        self.io = io if io is not None else _NoIO()
         self.on_complete = None
         self.done = False
         self.generation = 0
@@ -38,7 +27,6 @@ class MachineRunner:
         token = self.generation
         try:
             self.feedback()
-            self.io.begin_scope()
             self.machine.state.start(
                 self.dispatch, lambda outcome: self.state_completed(token, outcome))
         except Exception as error:
@@ -50,10 +38,7 @@ class MachineRunner:
             return
         # Consume this state's completion once, even if it calls back twice.
         self.generation += 1
-        token = self.generation
-        # Stop the state's timers and release its outputs before advancing.
-        self.io.end_scope(
-            lambda: self.node.executor.create_task(self.completed, token, outcome))
+        self.node.executor.create_task(self.completed, self.generation, outcome)
 
     def completed(self, token, outcome):
         if self.done or token != self.generation:

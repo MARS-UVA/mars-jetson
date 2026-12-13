@@ -156,23 +156,23 @@ def test_standoff_moves_goal_outward_and_keeps_heading():
     assert polygon_approach(polygon(), standoff=float('nan')) is None
 
 
-def test_berm_goal_centers_on_top_edge_facing_the_wall():
+def test_berm_goal_uses_marker_center_facing_the_wall():
     source = ArenaMarkers(fake_node([0.0]))
     assert source.berm_goal() is None
     source.update(MarkerArray(markers=[berm()]))
     goal = source.berm_goal()
     assert goal.header.frame_id == 'map'
     assert goal.pose.position.x == pytest.approx(5.38)
-    assert goal.pose.position.y == pytest.approx(1.2)
+    assert goal.pose.position.y == pytest.approx(0.75)
+    assert goal.pose.position.z == 0.0
     assert goal.pose.orientation.z == pytest.approx(-math.sqrt(0.5))
-    assert source.berm_goal(standoff=0.9).pose.position.y == pytest.approx(2.1)
 
 
 def test_berm_and_construction_are_tracked_independently():
     source = ArenaMarkers(fake_node([0.0]))
     source.update(MarkerArray(markers=[polygon(), berm()]))
     assert source.construction_goal().pose.position.y == 6.0
-    assert source.berm_goal().pose.position.y == pytest.approx(1.2)
+    assert source.berm_goal().pose.position.y == pytest.approx(0.75)
     source.update(MarkerArray(markers=[Marker(ns='Berm', id=6, action=Marker.DELETE)]))
     assert source.berm_goal() is None
     assert source.construction_goal() is not None

@@ -7,7 +7,7 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
+from launch.substitutions import EnvironmentVariable, IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -79,6 +79,30 @@ def generate_launch_description():
         name='command_mux',
         remappings=[('cmd_vel_out', 'cmd_vel')],
         parameters=[control_config],
+        output='screen',
+        respawn=True,
+    )
+    spin_odom_topic = IfElseSubstitution(
+        PythonExpression(["'", LaunchConfiguration('robot_backend', default='serial'), "' == 'gazebo'"]),
+        if_value='/ground_truth/odom',
+        else_value='/aft_mapped_to_init',
+    )
+    spin = Node(
+        package='robot_actions',
+        executable='spin',
+        name='robot_spin',
+        parameters=[{'odom_topic': ParameterValue(spin_odom_topic, value_type=str)}],
+        output='screen',
+    )
+    raise_arms = Node(
+        package='robot_actions',
+        executable='raise_arms',
+        output='screen',
+        respawn=True,
+    )
+    empty_drums = Node(
+        package='robot_actions',
+        executable='empty_drums',
         output='screen',
         respawn=True,
     )
@@ -211,6 +235,9 @@ def generate_launch_description():
         dump,
         controller,
         command_mux,
+        spin,
+        raise_arms,
+        empty_drums,
         arm_drum_mux,
         state_manager,
         gstreamer,

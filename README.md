@@ -15,8 +15,8 @@ Where:
 - *[CONTROL_STATION_IP]* is the IP address of the control station laptop
 - *[BACKEND]* is the backend for the robot hardware interface (serial, gazebo, mock)
 
-For the Gazebo backend use `./gazebo_deploy.sh`, which also cleans up a leftover
-`gz sim` server. The control station connects over ROS 2 through rosbridge on
+For the Gazebo backend use `./gazebo_deploy.sh`. The control station connects
+over ROS 2 through rosbridge on
 its side and the Zenoh router this launch starts; see `docs/rosbridge.md`.
 
 ## Structure

@@ -7,6 +7,7 @@ from action_msgs.msg import GoalStatus
 from autonomy_msgs.action import Dig, Dump
 from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 from rclpy.action import ActionClient
+from robot_action_interfaces.action import EmptyDrums, RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
 
 from .outcomes import Outcome
@@ -85,3 +86,38 @@ class DumpOperation(Operation):
     def valid(self, goal):
         return goal.index in (
             Dump.Goal.BRUNO_INDEX, Dump.Goal.FRONTLOADER_INDEX, Dump.Goal.GROUND_DRUM_INDEX)
+
+
+class SpinOperation(Operation):
+    goal_type = Spin.Goal
+    source = 'spin'
+
+    def __init__(self, node):
+        self.client = ActionClient(node, Spin, 'robot_spin')
+
+    def valid(self, goal):
+        return math.isfinite(goal.angle)
+
+
+class RaiseArmsOperation(Operation):
+    goal_type = RaiseArms.Goal
+    source = 'raise_arms'
+
+    def __init__(self, node):
+        self.client = ActionClient(node, RaiseArms, 'raise_arms')
+
+    def valid(self, goal):
+        return goal.index == RaiseArms.Goal.BRUNO_INDEX and 0.0 <= goal.height <= 1.0
+
+
+class EmptyDrumsOperation(Operation):
+    goal_type = EmptyDrums.Goal
+    source = 'empty_drums'
+
+    def __init__(self, node):
+        self.client = ActionClient(node, EmptyDrums, 'empty_drums')
+
+    def valid(self, goal):
+        return (goal.index == EmptyDrums.Goal.BRUNO_INDEX and (goal.front_drum or goal.back_drum)
+                and math.isfinite(goal.duration_sec) and goal.duration_sec > 0.0
+                and 0.0 < goal.speed <= 1.0)

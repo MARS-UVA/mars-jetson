@@ -1,6 +1,7 @@
 """Public operation action and machine lifecycle for the state-manager node."""
 
 from dataclasses import dataclass, field
+from functools import partial
 import math
 import time
 
@@ -14,11 +15,13 @@ from robot_control_msgs.msg import RobotState
 from .arena_markers import ArenaMarkers
 from .child_operation import ChildOperation
 from .control_routing import ControlRouting
-from .operations import DumpOperation, DigOperation, NavigationOperation
+from .operations import (
+    DigOperation, DumpOperation, EmptyDrumsOperation, NavigationOperation,
+    RaiseArmsOperation, SpinOperation,
+)
 from .machine_runner import MachineRunner
 from .machines import MACHINES
 from .outcomes import Outcome
-from .state_io import StateIO
 
 
 @dataclass
@@ -28,7 +31,6 @@ class Run:
     reason: str = ''
     operation: object = None
     runner: object = None
-    io: object = None
     deadline: object = None
     starting: bool = True
     completing: bool = False
@@ -57,6 +59,9 @@ class StateManager(Node):
         self.operations_by_goal_type = {
             operation.goal_type: operation for operation in self.operations.values()
         }
+        self.operations_by_goal_type[SpinOperation.goal_type] = SpinOperation(self)
+        self.operations_by_goal_type[RaiseArmsOperation.goal_type] = RaiseArmsOperation(self)
+        self.operations_by_goal_type[EmptyDrumsOperation.goal_type] = EmptyDrumsOperation(self)
         self.machines = dict(MACHINES)
         self.action_server = ActionServer(
             self, ManageRobot, 'manage_robot',
@@ -80,11 +85,6 @@ class StateManager(Node):
         except Exception as error:
             self.get_logger().error(f'State cleanup failed: {error}')
         finally:
-            try:
-                if run.io is not None:
-                    run.io.revoke()
-            except Exception as error:
-                self.get_logger().error(f'State output revoke failed: {error}')
             run.operation.cancel(run.reason)
             self.queue_finish(run)
 
@@ -123,9 +123,9 @@ class StateManager(Node):
             completed_cycles=run.completed_cycles,
             elapsed_sec=float(time.monotonic() - run.started)))
 
-    def dispatch(self, run, goal, on_complete):
+    def dispatch(self, run, goal, on_complete, *, include_result=False):
         if self.run is run and not run.finished:
-            run.operation.start(goal, on_complete)
+            run.operation.start(goal, on_complete, include_result=include_result)
 
     def on_accepted(self, goal):
         run = Run(goal)
@@ -134,8 +134,7 @@ class StateManager(Node):
             self, self.control, self.operations_by_goal_type,
             on_feedback=lambda state: self.feedback(run, state),
             on_failure=self.stop_run,
-            on_idle=lambda: self.queue_finish(run),
-            blocked=lambda: run.io is not None and run.io.lease_busy)
+            on_idle=lambda: self.queue_finish(run))
         if not goal.is_cancel_requested:
             goal.executing()
         def deadline():
@@ -179,18 +178,10 @@ class StateManager(Node):
                 self.control.publish_mode(RobotState.FULL_AUTO)
                 machine = self.machines[run.goal.request.machine_name].from_goal(
                     run.goal.request, arena_markers=self.arena_markers)
-                if machine.uses_state_io:
-                    run.io = StateIO(
-                        self, self.control,
-                        child_busy=lambda: run.operation.active,
-                        is_stopping=lambda: bool(run.reason) or run.finished,
-                        on_idle=lambda: self.queue_finish(run),
-                        on_error=lambda error: self.stop_run(Outcome.FAILED.value))
-                    machine.bind(run.io)
                 run.runner = MachineRunner(
                     self, machine,
-                    lambda step, done: self.dispatch(run, step, done),
-                    lambda: self.feedback(run), io=run.io)
+                    partial(self.dispatch, run),
+                    lambda: self.feedback(run))
                 run.runner.start(lambda outcome: self.machine_completed(run, outcome))
             except Exception as error:
                 self.get_logger().error(f'Cannot start machine: {error}')
@@ -217,8 +208,7 @@ class StateManager(Node):
 
     def maybe_finish(self, run):
         if (self.run is not run or run.finished or run.completing
-                or run.starting or run.operation.active
-                or (run.io is not None and run.io.lease_busy)):
+                or run.starting or run.operation.active):
             return
         if not run.reason and not run.outcome:
             return
@@ -236,11 +226,6 @@ class StateManager(Node):
     def finish_run(self, run, error):
         if self.run is not run or run.finished:
             return
-        if run.io is not None:
-            try:
-                run.io.close()
-            except Exception as close_error:
-                self.get_logger().error(f'Cannot close state I/O: {close_error}')
         if error is not None:
             if not self.control.estopped:
                 self.get_logger().error(f'Cannot restore teleop: {error}')
@@ -267,7 +252,7 @@ class StateManager(Node):
 
     def destroy_node(self):
         self.action_server.destroy()
-        for state in self.operations.values():
+        for state in self.operations_by_goal_type.values():
             state.client.destroy()
         return super().destroy_node()
 

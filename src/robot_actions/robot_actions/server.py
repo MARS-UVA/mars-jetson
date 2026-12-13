@@ -1,4 +1,4 @@
-"""Action lifecycle and command publishing shared by Dig and Dump."""
+"""Shared action lifecycle and command publishing for robot routines."""
 
 from dataclasses import dataclass
 
@@ -106,10 +106,9 @@ class RoutineServer(Node):
             if self.goal.is_cancel_requested:
                 self.finish('canceled')
                 return
-            phase, command, done = self.routine.step(self.now(), self.positions())
-            if phase != self.phase:
-                self.phase = phase
-                self.goal.publish_feedback(self.action_type.Feedback(phase=phase))
+            positions = self.positions()
+            phase, command, done = self.routine.step(self.now(), positions)
+            self.publish_feedback(phase, positions)
             self.publish(command)
             if done:
                 self.finish('succeeded')
@@ -119,6 +118,11 @@ class RoutineServer(Node):
 
     def positions(self):
         return None
+
+    def publish_feedback(self, phase, _positions):
+        if phase != self.phase:
+            self.phase = phase
+            self.goal.publish_feedback(self.action_type.Feedback(phase=phase))
 
     def publish(self, command):
         velocity = Twist()
@@ -152,7 +156,7 @@ class RoutineServer(Node):
 
 
 def run(node_type, args=None):
-    """Run either node with serialized callbacks and cooperative execution."""
+    """Run a routine node with serialized callbacks and cooperative execution."""
     rclpy.init(args=args)
     node = node_type()
     try:

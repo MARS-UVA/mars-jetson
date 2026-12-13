@@ -52,10 +52,8 @@ Simulation, in the devcontainer:
 ros2 control list_controllers    # second terminal: all three active
 ```
 
-`gazebo_deploy.sh` is `deploy.sh robot_backend:=gazebo`, plus cleanup: the
-`gz sim` server outlives the launch's process group, and a leftover server keeps
-the old world running for the next spawn to land in, so the script kills any
-leftover before starting and its own on the way out.
+`gazebo_deploy.sh` runs `deploy.sh robot_backend:=gazebo` and forwards any
+additional launch arguments.
 
 Real robot: `./deploy.sh control_station_ip:=<laptop ip>`, unchanged.
 

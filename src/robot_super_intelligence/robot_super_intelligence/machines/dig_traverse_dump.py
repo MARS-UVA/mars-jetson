@@ -11,7 +11,6 @@ from ..states.action_step import ActionStep
 
 
 class DigTraverseDumpMachine(Machine):
-    uses_state_io = False
     initial_state = 'Excavate'
     end_state = 'RunEnd'
     success_outcomes = frozenset({Outcome.DUMP_SUCCESS})

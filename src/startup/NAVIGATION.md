@@ -22,9 +22,8 @@ enabled. Enabling RTAB-Map supplies the latter two defaults. Hardware/serial Nav
 startup is not integrated yet.
 
 The main startup launch includes `robot_navigation/launch/navigation.launch.py` when
-`enable_nav2:=true`. `deploy.sh` forwards all ROS launch arguments. The optional
-`./gazebo_deploy.sh enable_rtabmap:=true enable_nav2:=true` wrapper additionally
-cleans up leftover Gazebo servers.
+`enable_nav2:=true`. For Gazebo, you can also run
+`./gazebo_deploy.sh enable_rtabmap:=true enable_nav2:=true`.
 
 To run without simulation windows, add `no_gui:=true`:
 

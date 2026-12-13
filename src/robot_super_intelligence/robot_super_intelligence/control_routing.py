@@ -35,26 +35,14 @@ class ControlRouting:
         self.arm_stop_topic = node.declare_parameter('arm_stop_topic', 'arm_drum_control/stop').value
         self.arm_topics = {source: node.declare_parameter(
             f'arm_topics.{source}', f'arm_drum_control/{source}').value
-            for source in ('teleop', 'dig', 'dump', 'state')}
+            for source in ('teleop', 'dig', 'dump', 'raise_arms', 'empty_drums')}
         stop_topic = node.declare_parameter('stop_velocity_topic', 'cmd_vel/stop').value
         self.stop_velocity_pub = node.create_publisher(Twist, stop_topic, 1)
         self.stop_arm_pub = node.create_publisher(Float64MultiArray, self.arm_stop_topic, 1)
-        # Outputs leased to machine states. Created once so the muxes are
-        # already connected when a lease is granted.
-        self.state_velocity_topic = node.declare_parameter(
-            'state_velocity_topic', 'cmd_vel/state').value
-        self.state_command_timeout_sec = node.declare_parameter(
-            'state_command_timeout_sec', 0.5).value
-        self.state_velocity_pub = node.create_publisher(Twist, self.state_velocity_topic, 1)
-        self.state_arm_pub = node.create_publisher(
-            Float64MultiArray, self.arm_topics['state'], 1)
-        self._motor_topics = frozenset(topic.strip('/') for topic in (
-            lock_topic, stop_topic, self.arm_stop_topic, self.state_velocity_topic,
-            *self.arm_topics.values()))
         self.mux = node.create_client(MuxSelect, 'arm_drum_mux/select')
         self.estop_service = node.create_service(SetBool, 'robot_state/estop', self.on_estop, callback_group=self.services_group)
         self.teleop_service = node.create_service(SetBool, 'robot_state/teleop', self.on_teleop, callback_group=self.services_group)
-        # Legacy mode inputs can request teleop/idle/stop, never start a routine.
+        # Legacy mode inputs can request teleop or stop, never start a routine.
         self.set_sub = node.create_subscription(UInt8, 'robot_state/set', self.on_mode, 1)
         self.toggle_sub = node.create_subscription(UInt8, 'robot_state/toggle', self.on_mode, 1)
         self.cancel_sub = node.create_subscription(UInt8, 'cancel_command', self.on_manual_cancel, 1)
@@ -64,10 +52,6 @@ class ControlRouting:
         self.lock_pub.publish(Bool(data=True))
         self.publish_mode(RobotState.ESTOP)
         self.heartbeat()
-
-    def motor_topics(self):
-        """Configured routing topics that reach the robot outputs, without leading '/'."""
-        return self._motor_topics
 
     def heartbeat(self):
         self.lock_pub.publish(Bool(data=self.outputs_locked))
@@ -151,7 +135,7 @@ class ControlRouting:
         try:
             if not self.mux.service_is_ready():
                 raise RuntimeError('Arm/drum mux unavailable')
-            if source not in ('', 'teleop', 'navigation', 'dig', 'dump', 'state'):
+            if source not in ('', 'navigation', 'spin') and source not in self.arm_topics:
                 raise ValueError(f'Unknown operation source: {source}')
             self.hold_outputs()
             if self.stop_future is None:
@@ -160,13 +144,28 @@ class ControlRouting:
         except Exception as error:
             finish(error)
 
-    async def select_response(self, source=''):
-        """Bridge callback routing to ROS service handlers that must return a response."""
-        response = Future(executor=self.node.executor)
-        self.select(source, response.set_result)
-        error = await response
-        if error is not None:
-            raise error
+    async def enable_teleop(self, response):
+        self.changing_mode = True
+        epoch = self.safety_epoch
+        # Keep the reported mode and output lock until the mux handoff succeeds.
+        self.estopped = False
+        try:
+            selected = Future(executor=self.node.executor)
+            self.select('teleop', selected.set_result)
+            error = await selected
+            if epoch != self.safety_epoch:
+                raise RuntimeError('A newer stop request superseded the teleop handoff')
+            if error is not None:
+                raise error
+            self.publish_mode(RobotState.TELEOP)
+            response.success = True
+            response.message = 'Teleop enabled'
+        except Exception as error:
+            self.engage_stop()
+            response.message = str(error)
+        finally:
+            self.changing_mode = False
+        return response
 
     def lock_outputs(self):
         self.safety_epoch += 1
@@ -193,54 +192,27 @@ class ControlRouting:
         if self.is_busy() or self.changing_mode:
             response.message = 'Waiting for the active operation to stop'
             return response
-        self.changing_mode = True
-        epoch = self.safety_epoch
-        try:
-            await self.select_response()
-            if epoch != self.safety_epoch:
-                response.message = 'A newer stop request superseded this clear'
-                return response
-            self.estopped = False
-            self.publish_mode(RobotState.IDLE)
-            response.success = True
-            response.message = 'E-stop cleared; robot is idle'
-        except Exception as error:
-            response.message = str(error)
-        finally:
-            self.changing_mode = False
-        return response
+        return await self.enable_teleop(response)
 
     async def on_teleop(self, request, response):
         if self.estopped or self.is_busy() or self.changing_mode:
             response.message = 'Clear E-stop and finish the active operation first'
             return response
-        self.changing_mode = True
-        epoch = self.safety_epoch
-        try:
-            await self.select_response('teleop' if request.data else '')
-            if epoch != self.safety_epoch:
-                response.message = 'A newer stop request superseded this mode change'
-                return response
-            self.publish_mode(RobotState.TELEOP if request.data else RobotState.IDLE)
-            response.success = True
-        except Exception as error:
-            self.engage_stop()
-            response.message = str(error)
-        finally:
-            self.changing_mode = False
-        return response
+        if not request.data:
+            return await self.on_estop(SetBool.Request(data=True), response)
+        return await self.enable_teleop(response)
 
     def on_mode(self, message):
         if message.data == RobotState.ESTOP:
             self.stop_run('ESTOP')
-        elif message.data in (RobotState.TELEOP, RobotState.IDLE):
+        elif message.data == RobotState.TELEOP:
             if self.is_busy():
                 self.stop_run(Outcome.MODE_EXITED.value)
             else:
                 self.node.executor.create_task(self.on_teleop,
-                    SetBool.Request(data=message.data == RobotState.TELEOP), SetBool.Response())
+                    SetBool.Request(data=True), SetBool.Response())
         else:
-            self.node.get_logger().warn('Start autonomous modes through /manage_robot, not mode topics')
+            self.node.get_logger().warn('Mode topics accept only ESTOP and TELEOP requests')
 
     def on_manual_cancel(self, message):
         if message.data == 1:

@@ -7,11 +7,11 @@ from geometry_msgs.msg import PoseStamped
 from visualization_msgs.msg import Marker, MarkerArray
 
 
-def polygon_approach(marker, standoff=0.0):
-    """Approach a polygon's highest-local-Y edge, facing inward.
+def polygon_approach(marker, standoff=0.0, *, center=False):
+    """Face inward from the polygon's highest-local-Y edge.
 
-    The goal is the edge midpoint, moved `standoff` meters outward along the
-    edge normal. Visual line height is not goal height.
+    Use the center when requested. Otherwise use the edge midpoint, moved
+    `standoff` meters outward along the edge normal.
     """
     if not marker.header.frame_id or not math.isfinite(standoff):
         return None
@@ -36,9 +36,12 @@ def polygon_approach(marker, standoff=0.0):
     if nx*(cx-mx) + ny*(cy-my) < 0:
         nx, ny = -nx, -ny
     # (nx, ny) points inward; a standoff moves the goal the other way.
-    length = math.hypot(nx, ny)
-    mx -= nx / length * standoff
-    my -= ny / length * standoff
+    if center:
+        mx, my = cx, cy
+    else:
+        length = math.hypot(nx, ny)
+        mx -= nx / length * standoff
+        my -= ny / length * standoff
     yaw = math.atan2(ny, nx)
     x, y, z, w = q.x/norm, q.y/norm, q.z/norm, q.w/norm
     s, c = math.sin(yaw/2), math.cos(yaw/2)
@@ -125,14 +128,10 @@ class ArenaMarkers:
         marker = self.current('construction')
         return None if marker is None else construction_goal(marker)
 
-    def berm_goal(self, standoff=0.0):
-        """Approach the berm's highest-local-Y edge, facing the berm.
-
-        `standoff` (meters) backs the goal away from that edge so the
-        robot's footprint can stay off the berm.
-        """
+    def berm_goal(self):
+        """Return the center of the berm marker, facing inward from its approach edge."""
         marker = self.current('berm')
-        return None if marker is None else polygon_approach(marker, standoff)
+        return None if marker is None else polygon_approach(marker, center=True)
 
     def excavation_goal(self):
         """Return the arena's explicit excavation approach while it is valid."""
