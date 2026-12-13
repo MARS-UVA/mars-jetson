@@ -7,12 +7,39 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 from launch_ros.substitutions import FindPackageShare
-from nav2_common.launch import RewrittenYaml
+from nav2_common.launch import ReplaceString, RewrittenYaml
+
+
+# Each file holds only the FollowPath plugin block and is loaded after
+# controller.yaml, so every controller shares the server and checker settings.
+CONTROLLER_CONFIGS = {
+    'mppi': 'controller_mppi.yaml',
+    'pnt': 'controller_pnt.yaml',
+    'rpp': 'controller_rpp.yaml',
+}
+# startup/launch/launch.py declares the same default; a startup test checks it.
+DEFAULT_CONTROLLER = 'rpp'
 
 
 def launch_navigation(context):
     local_lidar = IfCondition(
         LaunchConfiguration('enable_local_lidar', default='false')).evaluate(context)
+    planner_choices = {
+        'smac': 'SmacPlanner',
+        'theta_star': 'ThetaStar',
+        'smoothed_lazy_theta_star': 'LazyThetaStar',
+    }
+    planner_choice = LaunchConfiguration(
+        'global_planner', default='smoothed_lazy_theta_star').perform(context)
+    if planner_choice not in planner_choices:
+        raise RuntimeError(
+            'global_planner must be one of: smac, theta_star, smoothed_lazy_theta_star')
+    planner_id = planner_choices[planner_choice]
+    controller = LaunchConfiguration('controller', default=DEFAULT_CONTROLLER).perform(context)
+    if controller not in CONTROLLER_CONFIGS:
+        raise RuntimeError(
+            f'controller must be one of {sorted(CONTROLLER_CONFIGS)}, got {controller!r}')
+    controller_file = CONTROLLER_CONFIGS[controller]
 
     def parameters(filename):
         rewrites = {
@@ -33,14 +60,15 @@ def launch_navigation(context):
 
     configured_params = {
         filename: parameters(filename) for filename in (
-            'planner.yaml', 'controller.yaml', 'global_costmap.yaml',
+            'planner.yaml', 'controller.yaml', controller_file, 'global_costmap.yaml',
             'local_costmap.yaml', 'bt_navigator.yaml', 'behaviors.yaml',
             'smoothers.yaml',
         )
     }
     # Costmaps are created by their owning servers and need their own namespaces.
     servers = [
-        ('nav2_controller', 'controller_server', ['controller.yaml', 'local_costmap.yaml']),
+        ('nav2_controller', 'controller_server',
+         ['controller.yaml', controller_file, 'local_costmap.yaml']),
         ('nav2_smoother', 'smoother_server', ['smoothers.yaml']),
         ('nav2_planner', 'planner_server', ['planner.yaml', 'global_costmap.yaml']),
         ('nav2_behaviors', 'behavior_server', ['behaviors.yaml']),
@@ -66,6 +94,21 @@ def launch_navigation(context):
         ))
     for package, executable, filenames in servers:
         remappings = []
+        server_parameters = [configured_params[filename] for filename in filenames]
+        if executable == 'planner_server':
+            # RewrittenYaml rewrites scalar strings and does not parse YAML lists.
+            # A Python list keeps planner_plugins typed as a ROS string_array.
+            server_parameters.append({'planner_plugins': [planner_id]})
+        if executable == 'bt_navigator':
+            server_parameters.append({
+                'default_nav_to_pose_bt_xml': ReplaceString(
+                    source_file=PathJoinSubstitution([
+                        FindPackageShare('robot_navigation'), 'behavior_trees',
+                        'navigate_to_pose_thetastar.xml',
+                    ]),
+                    replacements={'__DEFAULT_PLANNER__': planner_id},
+                ),
+            })
         if executable in ('controller_server', 'behavior_server'):
             remappings = [('cmd_vel', '/cmd_vel/navigation_raw')]
         elif executable == 'velocity_smoother':
@@ -76,7 +119,7 @@ def launch_navigation(context):
         nodes.append(Node(
             package=package, executable=executable, name=executable,
             output='screen',
-            parameters=[configured_params[filename] for filename in filenames],
+            parameters=server_parameters,
             remappings=remappings,
         ))
     nodes.append(Node(
@@ -97,12 +140,21 @@ def generate_launch_description():
         DeclareLaunchArgument('arena_name', default_value='ARENA_NASA'),
         DeclareLaunchArgument('autostart', default_value='true'),
         DeclareLaunchArgument('enable_local_lidar', default_value='false'),
+        DeclareLaunchArgument(
+            'global_planner', default_value='smoothed_lazy_theta_star',
+            description=(
+                'Global planner: smac, theta_star, or smoothed_lazy_theta_star'),
+        ),
         DeclareLaunchArgument('odom_topic', default_value='/rtabmap/icp_odom'),
+        DeclareLaunchArgument(
+            'controller', default_value=DEFAULT_CONTROLLER, choices=list(CONTROLLER_CONFIGS),
+            description='FollowPath controller plugin configuration to load',
+        ),
         DeclareLaunchArgument(
             'config_dir', default_value=PathJoinSubstitution([
                 FindPackageShare('robot_navigation'), 'config',
             ]),
-            description='Directory containing the seven Nav2 parameter files',
+            description='Directory containing the Nav2 parameter files',
         ),
         OpaqueFunction(function=launch_navigation),
     ])

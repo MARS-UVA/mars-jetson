@@ -3,6 +3,7 @@
 from pathlib import Path
 import runpy
 import shutil
+from xml.etree import ElementTree
 
 from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument
@@ -35,23 +36,52 @@ def expanded_nodes(**settings):
     return {node.node_name.lstrip('/'): node for node in nodes}
 
 
+def merge(base, overlay):
+    # ROS applies parameter files in order, one leaf parameter at a time.
+    for key, value in overlay.items():
+        base[key] = merge(base.get(key, {}), value) if isinstance(value, dict) else value
+    return base
+
+
 def parameters(node):
     result = {}
     for filename, _ in node._Node__expanded_parameter_arguments:
         # launch_ros serializes normalized string arrays as YAML tuples.
-        result.update(yaml.full_load(Path(filename).read_text()))
+        merge(result, yaml.full_load(Path(filename).read_text()))
     return result
 
 
+def launch_overrides(node):
+    node_key = f'/{node.node_name.lstrip("/")}'
+    result = {}
+    for filename, _ in node._Node__expanded_parameter_arguments:
+        settings = yaml.full_load(Path(filename).read_text())
+        if node_key in settings:
+            result.update(settings[node_key]['ros__parameters'])
+    return result
+
+
+@pytest.mark.parametrize('planner_choice,planner_id,plugin_type', [
+    ('smac', 'SmacPlanner', 'nav2_smac_planner::SmacPlannerHybrid'),
+    ('theta_star', 'ThetaStar', 'nav2_theta_star_planner::ThetaStarPlanner'),
+    (
+        'smoothed_lazy_theta_star', 'LazyThetaStar',
+        'nav2_lazy_theta_star_planner::LazyThetaStarPlanner',
+    ),
+])
 @pytest.mark.parametrize('sim_time,odom_topic,autostart', [
     ('true', '/rtabmap/icp_odom', 'true'),
     ('false', '/test/odometry', 'false'),
 ])
 @pytest.mark.parametrize('local_lidar', ['false', 'true'])
-def test_split_parameters_and_command_path(sim_time, odom_topic, autostart, local_lidar):
+def test_split_parameters_and_command_path(
+    sim_time, odom_topic, autostart, local_lidar,
+    planner_choice, planner_id, plugin_type,
+):
     nodes = expanded_nodes(
         use_sim_time=sim_time, odom_topic=odom_topic,
         autostart=autostart, enable_local_lidar=local_lidar,
+        global_planner=planner_choice,
     )
     expected = SERVERS | {'lifecycle_manager_navigation'}
     if local_lidar == 'true':
@@ -66,6 +96,22 @@ def test_split_parameters_and_command_path(sim_time, odom_topic, autostart, loca
 
     controller = parameters(nodes['controller_server'])
     planner = parameters(nodes['planner_server'])
+    planner_params = planner['planner_server']['ros__parameters']
+    assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == [
+        planner_id]
+    assert planner_params[planner_id]['plugin'] == plugin_type
+    if planner_id == 'LazyThetaStar':
+        lazy_theta_star = planner_params[planner_id]
+        assert lazy_theta_star['interpolation_step'] == 0.05
+        assert lazy_theta_star['smoothing_radius'] > 0.0
+        assert lazy_theta_star['turn_penalty_weight'] >= 0.0
+
+    bt_navigator_overrides = launch_overrides(nodes['bt_navigator'])
+    behavior_tree = ElementTree.parse(
+        bt_navigator_overrides['default_nav_to_pose_bt_xml'])
+    planner_selector = behavior_tree.find('.//PlannerSelector')
+    assert planner_selector is not None
+    assert planner_selector.attrib['default_planner'] == planner_id
     local = controller['local_costmap']['local_costmap']['ros__parameters']
     global_map = planner['global_costmap']['global_costmap']['ros__parameters']
     assert local['use_sim_time'] is (sim_time == 'true')
@@ -97,6 +143,56 @@ def test_split_parameters_and_command_path(sim_time, odom_topic, autostart, loca
     assert set(manager['node_names']) == SERVERS
 
 
+PLUGINS = {
+    'mppi': 'nav2_mppi_controller::MPPIController',
+    'pnt': 'point_and_turn_controller::PointAndTurnController',
+    'rpp': 'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController',
+}
+
+
+def test_default_controller_is_rpp():
+    # Team requirement. The startup test checks both launch files agree.
+    assert LAUNCH['DEFAULT_CONTROLLER'] == 'rpp'
+
+
+@pytest.mark.parametrize('controller', [None, 'mppi', 'pnt', 'rpp'])
+def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
+    settings = {} if controller is None else {'controller': controller}
+    plugin = PLUGINS[controller or LAUNCH['DEFAULT_CONTROLLER']]
+    nodes = expanded_nodes(use_sim_time='true', **settings)
+    server = parameters(nodes['controller_server'])['controller_server']['ros__parameters']
+    # The behavior tree calls FollowPath by name, so the name must not change.
+    assert server['controller_plugins'] == ['FollowPath']
+    assert server['FollowPath']['plugin'] == plugin
+    assert server['goal_checker']['xy_goal_tolerance'] == 0.20
+    assert server['progress_checker']['movement_time_allowance'] == 20.0
+    assert server['use_sim_time'] is True
+    local = parameters(nodes['controller_server'])['local_costmap']['local_costmap']
+    if plugin == PLUGINS['rpp']:
+        # RPP reads obstacle distance back out of the inflation curve.
+        assert (server['FollowPath']['inflation_cost_scaling_factor']
+                == local['ros__parameters']['inflation_layer']['cost_scaling_factor'])
+        # Follows the planner's reverse segments, so it cannot rotate to heading.
+        assert server['FollowPath']['allow_reversing'] is True
+        assert server['FollowPath']['use_rotate_to_heading'] is False
+    if plugin == PLUGINS['pnt']:
+        follow = server['FollowPath']
+        checker = server['goal_checker']
+        # Stopping outside the goal checker's tolerance would leave the robot
+        # parked short of a goal the checker never accepts.
+        assert follow['goal_arrival_tolerance'] < checker['xy_goal_tolerance']
+        assert follow['final_align_tolerance'] < checker['yaw_goal_tolerance']
+        # The plugin rejects this at configure; catch it before launch.
+        assert follow['align_tolerance'] < follow['realign_tolerance']
+        # Follows the planner's reverse segments instead of pivoting.
+        assert follow['allow_reversing'] is True
+
+
+def test_unknown_controller_is_rejected():
+    with pytest.raises(RuntimeError, match='controller must be one of'):
+        expanded_nodes(controller='dwb')
+
+
 def test_launch_defaults_resolve_installed_configuration():
     context = LaunchContext()
     for action in LAUNCH['generate_launch_description']().entities:
@@ -109,6 +205,7 @@ def test_launch_defaults_resolve_installed_configuration():
     assert context.launch_configurations['enable_local_lidar'] == 'false'
     assert context.launch_configurations['autostart'] == 'true'
     assert context.launch_configurations['odom_topic'] == '/rtabmap/icp_odom'
+    assert context.launch_configurations['controller'] == LAUNCH['DEFAULT_CONTROLLER']
     nodes = expanded_nodes(config_dir=str(config))
     assert set(nodes) == SERVERS | {'lifecycle_manager_navigation'}
 
@@ -118,10 +215,11 @@ def test_custom_configuration_directory(tmp_path):
     shutil.copytree(ROOT / 'config', config)
     planner_file = config / 'planner.yaml'
     custom = yaml.safe_load(planner_file.read_text())
-    custom['planner_server']['ros__parameters']['GridBased']['tolerance'] = 0.35
+    custom['planner_server']['ros__parameters']['LazyThetaStar']['smoothing_radius'] = 0.35
     planner_file.write_text(yaml.safe_dump(custom))
     nodes = expanded_nodes(config_dir=str(config))
     planner = parameters(nodes['planner_server'])['planner_server']['ros__parameters']
+    assert planner['LazyThetaStar']['smoothing_radius'] == 0.35
     assert planner['GridBased']['tolerance'] == 0.35
 
 
