@@ -148,16 +148,19 @@ def launch_rtabmap(context):
             '-d '
             # Avoid the RTAB-Map intermediate-node weight error in this LiDAR setup.
             '--Rtabmap/CreateIntermediateNodes false '
-            '--Reg/Strategy 1 '
-            '--RGBD/ProximityBySpace true --Grid/Sensor 0 '
-            # Classify ground up to 0.05 m in the base frame, allowing terrain
-            # variation above the nominal ground height of about -0.133 m.
-            '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight 0.05 '
+            # Gazebo supplies relative motion. Keep graph optimization for
+            # AprilTag landmarks, but skip scan matching and visual loop closures.
+            '--Reg/Strategy 0 --Rtabmap/LoopThr 1.0 '
+            '--RGBD/ProximityBySpace false --RGBD/ProximityByTime false '
+            '--RGBD/NeighborLinkRefining false '
+            '--Grid/Sensor 0 '
+            # On the flat arena floor (Z = -0.127 m in base_link), keep
+            # returns more than 4.7 cm above the floor out of the ground class.
+            '--Grid/NormalsSegmentation false --Grid/MaxGroundHeight -0.08 '
             '--Grid/MapFrameProjection false --Grid/GroundIsObstacle false '
             # Remove body returns from occupancy grids in blue-forward base_link axes.
             '--Grid/FootprintLength 1.80 --Grid/FootprintWidth 0.76 '
-            '--Grid/FootprintHeight 0.50 '
-            '--Icp/VoxelSize 0.05 --Icp/PointToPlane true'
+            '--Grid/FootprintHeight 0.50'
         )
     elif marker_priors:
         rtabmap_args = '-d --Rtabmap/CreateIntermediateNodes false'
@@ -179,8 +182,9 @@ def launch_rtabmap(context):
             'subscribe_rgbd': 'true' if sync_rgbd else 'false',
             'rgbd_sync': 'false',
             'subscribe_scan_cloud': 'true' if enable_lidar else 'false',
-            'scan_cloud_topic': '/unilidar/cloud',
+            'scan_cloud_topic': '/unilidar/cloud_filtered',
             'publish_tf_odom': 'false',
+            'publish_tf_map': 'true',
             'vo_frame_id': 'odom',
             'odom_topic': '/ground_truth/odom',
             'rtabmap_args': rtabmap_args,

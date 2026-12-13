@@ -90,8 +90,8 @@
             </vertical>
           </scan>
           <range>
-            <!-- Exclude robot geometry, including the moving arms/drums. -->
-            <min>1.2</min>
+            <!-- Ignore close chassis returns; RGB-D covers nearby obstacles. -->
+            <min>0.05</min>
             <max>30.0</max>
             <resolution>0.01</resolution>
           </range>

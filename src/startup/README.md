@@ -12,8 +12,9 @@ ros2 launch startup launch.py robot_backend:=gazebo enable_rgbd:=true
 
 This adds two Gazebo `rgbd_camera` sensors, facing opposite sides of the robot
 (-Y/blue and +Y/orange in `frame_assembly`), each tilted 15 degrees downward.
-The blue camera sits above the legacy `rear_camera` position. The
-original front/rear cameras are independent. The option defaults to `false`.
+The blue camera sits above the legacy `front_camera` position. The
+original front/rear cameras are independent: front is blue and rear is orange.
+The option defaults to `false`.
 Restart the robot launch to change it; the sensor is part of the spawned URDF.
 
 `launch.py` passes `enable_rgbd` to both Xacro and `gazebo.launch.py`. The latter
@@ -48,11 +49,15 @@ Depth is expected as `32FC1` in meters. The optical frame uses +Z forward,
 The native point cloud uses +X forward, +Y left, +Z up. A separate bridge sets
 its header frame to `rgbd_blue_link`, preserving the optical frame for images.
 This corrects the cloud's frame label without rotating its point coordinates.
+The self-filters run in separate `/lidar_cropbox_container` and
+`/rgbd_cropbox_container` component containers. Use `ros2 component list` to
+check which filters loaded into each container.
 
-The initial settings are 640x480 at 30 Hz, 87-degree horizontal FOV and
-0.1–10 m clipping. These are idealized simulation settings, not a calibrated
-hardware profile. There is no IMU, stereo matching, hardware driver,
-in this sensor model. RTAB-Map can be launched separately as described below.
+Both simulated RGB-D cameras run at 320×240 and 10 Hz with an 87-degree horizontal
+field of view. RGB clipping spans 0.10–10 m. Depth clipping spans 0.20–10 m
+to model the OAK-D Wide near range. The CropBox filters remove robot geometry
+from the point clouds used by Nav2. The simulation omits stereo matching,
+the camera IMU and the hardware driver.
 
 Configuration locations:
 
@@ -78,7 +83,8 @@ Add a PointCloud2 display on `/rgbd_blue/points` with Best Effort reliability an
 RGB8 color to see the colored cloud. Stop any manually started bridge for this
 topic before launching, to avoid duplicate publishers.
 Check that both images look forward and that nearby obstacles appear at plausible
-depths. Actual frame rate depends on rendering performance.
+depths. Expect `camera_info` to report 320×240 and the image topics to average
+about 10 Hz when Gazebo runs at real time. Repeat for `/rgbd_orange`.
 
 If ROS topics have no messages, check `gz topic -l` for `/rgbd_blue/image`,
 `/rgbd_blue/depth_image`, `/rgbd_blue/camera_info` and `/rgbd_blue/points`, and check Gazebo's rendering logs.
@@ -93,10 +99,11 @@ ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true
 ```
 
 `enable_rtabmap` defaults to false. Enabling it defaults both `enable_rgbd`
-and `enable_lidar` to true. RTAB-Map uses Gazebo ground-truth odometry and subscribes to
-both `/unilidar/cloud` and the RGB-D images. Registration and the occupancy
-grid use LiDAR with the supplied ICP registration settings (5 cm voxels and
-point-to-plane matching). Subscriptions use Best Effort QoS and simulation time.
+and `enable_lidar` to true. RTAB-Map places filtered LiDAR observations from
+`/unilidar/cloud_filtered` in the occupancy grid using Gazebo ground-truth
+odometry. With LiDAR enabled, scan matching, visual loop closures and proximity
+matching are disabled. AprilTag observations on `/detections` can still correct
+the map through graph optimization. Subscriptions use Best Effort QoS and simulation time.
 RTAB-Map's own visualization window is enabled.
 
 For RGB-D mapping alone, add `enable_lidar:=false`. For LiDAR alone,
@@ -179,8 +186,8 @@ Effort QoS and simulation time.
 
 RTAB-Map and its visualization use
 `subscribe_rgbd=true`, `rgbd_cameras=0` and the combined topic. Multi-camera
-visual estimation uses `Vis/EstimationType=0`. LiDAR ICP settings remain active
-when LiDAR is enabled. Use a fresh `rtabmap_database_path` when changing inputs.
+visual estimation uses `Vis/EstimationType=0`. Synchronizing the cameras leaves
+the LiDAR mapping and AprilTag settings unchanged.
 The sync pipeline can also run with RTAB-Map disabled by setting
 `enable_rgbd:=true RTABMap_sync:=true`.
 

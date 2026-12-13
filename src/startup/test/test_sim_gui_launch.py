@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import runpy
+import shlex
 
 from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
@@ -87,6 +88,39 @@ def test_gui_controls_and_navigation_override(no_gui, nav_view, nav2):
     bridges = [node for node in nodes if node.node_package == 'ros_gz_bridge']
     assert len(bridges) == 3
     assert all(node.condition is None for node in bridges)
+
+
+@pytest.mark.parametrize('rgbd', ['true', 'false'])
+def test_lidar_mapping_uses_ground_truth_and_tag_corrections(rgbd):
+    gazebo, _, context = load('gazebo.launch.py', {
+        'enable_rtabmap': 'true', 'enable_lidar': 'true', 'enable_rgbd': rgbd,
+        'choose_sim_map': 'arena_nasa_copy2.world',
+    })
+    mapping = arguments(gazebo['launch_rtabmap'](context)[0], context)
+    config_path = Path(mapping['cfg'])
+    try:
+        config = config_path.read_text()
+        assert 'Marker\\Priors = ' in config
+        assert 'Optimizer\\PriorsIgnored = false' in config
+        assert mapping['tag_topic'] == '/detections'
+        assert mapping['publish_tf_map'] == 'true'
+        assert mapping['publish_tf_odom'] == 'false'
+        assert mapping['odom_topic'] == '/ground_truth/odom'
+        assert mapping['subscribe_scan_cloud'] == 'true'
+        assert mapping['scan_cloud_topic'] == '/unilidar/cloud_filtered'
+        args = shlex.split(mapping['rtabmap_args'])
+        assert args[0] == '-d'
+        params = dict(zip(args[1::2], args[2::2]))
+        assert params['--Grid/Sensor'] == '0'
+        assert params['--Grid/MaxGroundHeight'] == '-0.08'
+        assert params['--Reg/Strategy'] == '0'
+        assert params['--Rtabmap/LoopThr'] == '1.0'
+        assert params['--RGBD/ProximityBySpace'] == 'false'
+        assert params['--RGBD/ProximityByTime'] == 'false'
+        assert params['--RGBD/NeighborLinkRefining'] == 'false'
+        assert '--Optimizer/Iterations' not in params
+    finally:
+        config_path.unlink()
 
 
 @pytest.mark.parametrize('no_gui', ['false', 'true'])

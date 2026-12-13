@@ -60,6 +60,7 @@ def test_deploy_arguments_supply_sensor_defaults_and_simulation_clock():
     arguments = dict(navigation[0].launch_arguments)
     assert perform_substitutions(ctx, [arguments['use_sim_time']]) == 'true'
     assert perform_substitutions(ctx, [arguments['enable_local_lidar']]) == 'false'
+    assert perform_substitutions(ctx, [arguments['global_planner']]) == 'smac'
     assert perform_substitutions(ctx, [arguments['controller']]) == navigation_default()
 
 

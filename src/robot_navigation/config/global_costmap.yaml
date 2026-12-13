@@ -21,6 +21,6 @@ global_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         inflation_radius: 1.0
-        # Match the local map: steep decay, negligible distant wall costs.
-        cost_scaling_factor: 9.5
+        # Slower decay keeps narrow gaps costly across the inflation radius.
+        cost_scaling_factor: 2.0
       always_send_full_costmap: true

@@ -8,7 +8,7 @@ server or localization system.
 Build and launch in a sourced ROS 2 Jazzy workspace:
 
 ```bash
-colcon build --symlink-install --packages-select robot_navigation
+colcon build --symlink-install --packages-up-to robot_navigation
 source install/setup.bash
 ros2 launch robot_navigation navigation.launch.py use_sim_time:=true
 ```
@@ -34,7 +34,7 @@ the standalone navigation launch starts no GUI.
 
 | File | Parameters |
 | --- | --- |
-| `config/planner.yaml` | Smac Hybrid-A* global path planner |
+| `config/planner.yaml` | Smac Hybrid-A* (default), Theta* and Smoothed Lazy Theta* settings |
 | `config/controller.yaml` | Controller server, progress checker, goal checker |
 | `config/controller_mppi.yaml` | MPPI `FollowPath` plugin only (`controller:=mppi`) |
 | `config/controller_rpp.yaml` | Regulated Pure Pursuit `FollowPath` plugin only (`controller:=rpp`, default) |
@@ -71,6 +71,12 @@ Launch arguments:
   [Known limitations](#known-limitations) for how RPP behaves with the current
   planner.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
+- `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
+  `theta_star`. Smac uses Reeds-Shepp paths with `reverse_penalty: 1.0` so
+  it can plan either direction without charging extra for backing up.
+  The global costmap uses `cost_scaling_factor: 2.0` across a 1.0 m inflation
+  radius. Smac's `cost_penalty: 4.0` favors routes with more clearance.
+  `theta_star` requires the `nav2_theta_star_planner` package.
 - `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.
 - `autostart`: defaults to `true` for the six managed Nav2 servers.
 - `enable_local_lidar`: defaults to `false`. When enabled, starts
@@ -129,6 +135,8 @@ in the Jazzy dev container with the dependencies in `package.xml` installed.
 In navigation mode, send an RViz goal in open space with a heading different
 from the approach direction. Once within the goal's XY tolerance, expect the
 rover to turn in place and report success after it reaches the requested yaw.
+The rotation shim targets up to 2.1 rad/s with 3.6 rad/s² angular acceleration.
+Short turns may finish before reaching that speed.
 
 ## Known limitations
 

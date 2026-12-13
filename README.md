@@ -32,7 +32,19 @@ This repository is a ROS2 repository and has a hierarchical structure. The root 
 4) Open the repository in the dev container (see *.devcontainer/README.md*). On creation the container installs dependencies with rosdep and runs *colcon build --symlink-install* for you, so a fresh clone comes up with a working *install/* folder. If *build/*, *install/*, or *log/* were left over from a checkout mounted at a different path, the container deletes them and rebuilds from scratch.
      * You only need to re-run *colcon build --symlink-install* by hand (from the workspace root) after pulling in new upstream packages. That is the normal ROS workflow, not a dev container issue.
 
-** Make sure to source ROS2 Jazzy (/opt/ros2/jazzy/setup.sh) in order to ensure that the *ros2* command and make files during build will work. (dev container should do this automatically)
+### Native Ubuntu 24.04 setup
+
+From the repository root, run the installer as your regular user with sudo access.
+
+```bash
+./scripts/install_ros_deps.sh
+source /opt/ros/jazzy/setup.bash
+```
+
+The script initializes missing Git submodules recursively, installs ROS 2 Jazzy
+ROS Base and development tools, then runs rosdep for the workspace. It leaves
+existing submodule checkouts in place and does not build or launch the robot.
+Source the setup file in each new shell before building.
 
 ## Communications
 There are 2 communication channels that our Nvidia Jetson Orin computer board will utilize:

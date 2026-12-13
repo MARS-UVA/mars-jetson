@@ -71,13 +71,13 @@ lock and cancellation on transitions remain future work.
 
 | Interface | Owner / consumer |
 | --- | --- |
-| `map -> odom` | RTAB-Map localization correction |
-| `odom -> base_link` | RTAB-Map odometry; ICP with LiDAR, visual without it |
+| `map -> odom` | RTAB-Map graph correction using AprilTag landmarks |
+| `odom -> base_link` | Gazebo ground-truth odometry at 50 Hz |
 | Base-to-sensor/joint transforms | Robot state publisher using the robot description and joint states |
 | `/rtabmap/map` | RTAB-Map occupancy grid; global costmap static layer subscribes |
 | `/ground_truth/odom` | Current integrated Nav2 odometry input, expected `nav_msgs/msg/Odometry` |
 | `/rgbd_blue/points`, `/rgbd_orange/points` | Independent `PointCloud2` observations for the local voxel layer |
-| `/unilidar/cloud` | LiDAR `PointCloud2` input for RTAB-Map registration and mapping |
+| `/unilidar/cloud_filtered` | LiDAR `PointCloud2` input for RTAB-Map occupancy mapping |
 | `/cmd_vel/navigation_raw` | Controller and recovery behaviors publish; velocity smoother subscribes |
 | `/cmd_vel/navigation` | Velocity smoother publishes final `geometry_msgs/msg/Twist`; base-command mux subscribes |
 | `/cmd_vel` | Mux-selected teleop, dig/dump, or navigation output |
@@ -97,6 +97,12 @@ behavior, BT navigator, and velocity smoother servers plus their lifecycle
 manager. Both controller and
 recovery velocities pass through the same velocity smoother and mux. The launch
 does not start a collision monitor, route server, docking server, or waypoint follower.
+Both the integrated and standalone launches default to `global_planner:=smac`
+and `controller:=rpp`. To try the previous combination, run
+
+```bash
+./gazebo_nav_deploy.sh global_planner:=smoothed_lazy_theta_star controller:=pnt
+```
 
 The configuration uses `/odom` as a placeholder parameter value. The navigation
 launch rewrites each `odom_topic` to `/ground_truth/odom` for the integrated launch;
@@ -119,56 +125,30 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
 [package guide](../robot_navigation/README.md) for the file layout and launch arguments.
 [navigation.rviz](../robot_navigation/rviz/navigation.rviz) defines the navigation view.
 
-- **Planner:** Smac Hybrid-A* checks the rectangular footprint at each heading,
-  with forward/reverse Reeds-Shepp paths and built-in smoothing. The initial
-  curved-path turning radius is 0.40 m; this planner does not search in-place
-  rotations, even though the differential drive can execute them. Planning through
-  unknown space is allowed. The separate smoother server is configured, but the default
-  navigation behavior tree does not call it; using it requires a `SmoothPath` step.
-- **Motion:** MPPI uses `DiffDrive`, a 2.8-second prediction horizon, and 1,000
-  sampled trajectories. Limits start at 0.60 m/s forward, 0.40 m/s reverse, and
-  1.20 rad/s turning, below the drive controller's 0.80 m/s and 1.60 rad/s limits.
-  The velocity smoother uses matching speed and acceleration limits and open-loop
-  feedback. Linear acceleration is 0.60 m/s² and angular acceleration is 1.20 rad/s².
-  MPPI samples with linear/angular standard deviations of 0.20/0.40. The path
-  horizon is 2.0 m, covering 0.60 m/s times 2.8 seconds. MPPI follows Hybrid-A*
-  headings (`PathAngleCritic.mode=2`, `PathAlignCritic.use_path_orientations=true`)
-  and direction-change points (`enforce_path_inversion=true`); no forward-only
-  critic competes with reverse segments. Profile
-  controller performance on the Jetson before increasing the sample count.
-- **Turning priority:** A rotation shim wraps MPPI. On each updated path, heading
-  error above 30 degrees starts a zero-translation alignment phase, handing back
-  to MPPI within 10 degrees. It uses the planned orientation 0.5 m along the path
-  to preserve reverse-segment intent. Rotation speed/acceleration limits are
-  1.20 rad/s and 1.20 rad/s². The shim collision-checks the rotating footprint;
-  if rotation is blocked it falls back to MPPI. MPPI also favors alignment with
-  path-angle weight 6.0, path-follow weight 3.0, and goal-angle weight 5.0.
-- **Goal/progress:** Initial goal tolerances are 0.20 m and 0.20 rad; the progress
-  checker requires 0.15 m movement within 20 seconds.
-- **Controller obstacle costs:** MPPI uses `ObstaclesCritic` with zero repulsion
-  weight and zero additional collision margin. Nearby inflation costs do not add
-  a soft avoidance penalty; full rectangular footprint collision checks remain
-  enabled with a nonzero collision penalty. Speed can still decrease for turns,
-  acceleration limits, goals, or trajectories that would collide.
-- **Local footprint:** The rectangle extends to x +/-0.90 m and y +/-0.38 m,
-  with 0.03 m padding. It conservatively covers sampled URDF collision-mesh bounds
-  across the arm limits and wheel/drum rotations, including protruding equipment.
-  Compare it with the physical robot before hardware use.
-- **Global footprint:** The same rectangle and 0.03 m padding as the local
-  costmap replace the previous 1.02 m enclosing circle. Hybrid-A* checks oriented
-  clearance near walls. The 1.25 m inflation radius adds a preference for clearance;
-  it does not make that entire band an impassable obstacle.
+- **Global planner.** Smac Hybrid-A* uses Reeds-Shepp paths with forward and
+  reverse segments, a 0.40 m minimum turning radius and 72 heading bins.
+  The other planner choices are `theta_star` and `smoothed_lazy_theta_star`.
+- **Controller.** Regulated Pure Pursuit (RPP) follows reverse segments with
+  `allow_reversing: true`. In-place heading rotation is disabled. Use
+  `controller:=rpp_rotate` for a rotation shim that handles final alignment.
+- **Goal and progress.** Goal tolerances are 0.20 m and 0.20 rad. The progress
+  checker requires 0.15 m of movement within 20 seconds.
+- **Robot dimensions.** The Gazebo collision geometry spans about 0.711 m
+  across the drums and up to 1.615 m end to end over the arm travel. Both
+  costmaps use a 1.66 × 0.74 m rectangle with 0.03 m padding on each side.
+  The padded footprint extends 0.86 m forward and backward and 0.40 m to
+  either side of `base_link`. Verify physical dimensions before hardware use.
 - **Mapping body filter:** LiDAR occupancy grids exclude returns within the
   unpadded 1.80 m (base X) by 0.76 m (base Y) robot envelope, from frame Z=0
   to 0.50 m. The height is an initial simulation setting; inspect classified
-  obstacle clouds to verify coverage. This filters grid generation, not ICP input.
+  obstacle clouds to verify coverage.
   Start a fresh mapping database when evaluating it: saved local grids retain
   their previous classification.
 - **Local obstacles:** A rolling 6 x 6 m voxel costmap runs at 10 Hz with 0.05 m
   horizontal resolution. Blue and orange RGB-D clouds are independent observation
   sources; no camera stitching or synchronization is required for these costmap
-  inputs. Only these depth cameras feed the local costmap; LiDAR feeds ICP and
-  RTAB-Map mapping. The cameras face the blue and orange ends, providing front/rear depth
+  inputs. LiDAR feeds RTAB-Map and optionally the local costmap with
+  `enable_local_lidar:=true`. The cameras face the blue and orange ends, providing front/rear depth
   observations in the blue-forward base frame.
 - **Filtering:** Gazebo ground-truth `odom` uses world coordinates, where flat
   ground is z=0. Obstacle returns must be between 0.05 and 1.45 m. The voxel grid spans
@@ -177,23 +157,26 @@ planning, controller, costmaps, behaviors, and both smoothers. See the
   segment ground on slopes.
 - **Mapping ground classification:** With simulated LiDAR enabled, RTAB-Map
   builds occupancy grids using height passthrough instead of surface normals
-  (`Grid/NormalsSegmentation=false`). `Grid/MaxGroundHeight=0.05` classifies
-  points at or below 0.05 m as ground in the gravity-aligned robot frame
+  (`Grid/NormalsSegmentation=false`). `Grid/MaxGroundHeight=-0.08` classifies
+  points at or below Z = -0.08 m as ground in the gravity-aligned robot frame
   (`Grid/MapFrameProjection=false`, `Grid/GroundIsObstacle=false`). The wheel
-  radius (0.1778 m) minus axle height (0.04445 m) predicts floor Z=-0.13335 m,
-  leaving about 18 cm tolerance. This is a flat-arena setting; raised terrain
-  above the cutoff remains an obstacle. Existing saved local grids must be
+  radius (0.1778 m) minus axle height (0.0508 m) puts the flat arena floor
+  at Z = -0.127 m. The cutoff is 4.7 cm above that floor so low rocks can
+  register as obstacles. Existing saved local grids must be
   rebuilt or a fresh database used to evaluate the new classification.
 - **Observation ranges:** All sources mark to 2.5 m and clear to 3.0 m. Minimum
   ranges are 0.10 m for both RGB-D cameras. The expected-update interval
   is 0.5 seconds, so both cameras must remain available for a current local costmap.
-- **Inflation:** Local/global radii are both 1.25 m. Local decay is 20.0;
-  global decay is 6.0 and Hybrid-A* cost penalty is 2.0, restoring a moderate
-  preference for global routes away from walls. The controller retains zero
-  obstacle repulsion so clearance is primarily chosen by the global route. Actual obstacle cells and footprint collision checks remain.
+- **Inflation.** Both costmaps use a 1.0 m radius. The global costmap uses
+  `cost_scaling_factor: 2.0` so costs decay more slowly around rocks. Smac
+  uses `cost_penalty: 4.0` to favor routes with more clearance. The local
+  costmap's `cost_scaling_factor` and RPP's `inflation_cost_scaling_factor`
+  stay matched at 9.5 for obstacle speed regulation.
 
-The map database defaults to `/tmp/rgbd_visual_test.db` and resumes across runs.
-Choose a separate `rtabmap_database_path` for a fresh test map. `RTABMap_sync:=true`
+Gazebo navigation starts a fresh RTAB-Map database on each launch. Ground-truth
+odometry supplies relative motion. ICP, proximity matching and visual loop
+closures are disabled. AprilTag corrections can still move `map -> odom`.
+`rtabmap_sync:=true`
 feeds synchronized camera streams to RTAB-Map; it does not alter Nav2's independent
 point-cloud observations.
 
@@ -232,8 +215,7 @@ another mode is selected and that arms/drums remain stopped in navigation. Test
 stopping and re-entry explicitly; cancellation and retained-command handling are
 not automatically managed by mode transitions in this version.
 
-Reference: [Nav2 Jazzy Smac planner](https://api.nav2.org/nav2-jazzy/html/md_nav2_smac_planner_README.html)
-and [adding a separate smoother](https://docs.nav2.org/jazzy/tutorials/general_tutorials/adding_smoother/adding_smoother/).
+Reference: [adding a separate Nav2 smoother](https://docs.nav2.org/jazzy/tutorials/general_tutorials/adding_smoother/adding_smoother/).
 
 ## Front convention
 
