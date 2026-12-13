@@ -26,8 +26,8 @@ base_controller:
     right_wheel_names:
       - front_right_wheel_joint
       - rear_right_wheel_joint
-    wheel_separation: 0.4318
-    wheel_radius: 0.1778  # 14-inch diameter from wheel.stl
+    wheel_separation: 0.4826
+    wheel_radius: 0.0572  # 14-inch diameter from wheel.stl
     base_frame_id: base_link
     # RTAB-Map visual odometry publishes odom -> base_link for this setup.
     # Restore true when using wheel odometry as the TF source.

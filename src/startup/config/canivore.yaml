@@ -21,49 +21,49 @@ enable_foc: false        # needs Phoenix Pro licenses; leave false until license
 joints:
   # ---- Drivetrain: max_velocity matches the URDF limit (10 rad/s) ----
   front_left_wheel_joint:
-    can_id: -1
-    gear_ratio: 1.0
+    can_id: 38
+    gear_ratio: 125.0
     inverted: false
-    neutral_mode: brake
+    neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
     supply_current_limit: 30.0
-    kP: 0.0
+    kP: 0.25
     kS: 0.0
-    kV: 0.0
+    kV: 0.25
   front_right_wheel_joint:
-    can_id: -1
-    gear_ratio: 1.0
+    can_id: 36
+    gear_ratio: 125.0
     inverted: false
-    neutral_mode: brake
+    neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
     supply_current_limit: 30.0
-    kP: 0.0
+    kP: 0.25
     kS: 0.0
-    kV: 0.0
+    kV: 0.25
   rear_left_wheel_joint:
-    can_id: -1
-    gear_ratio: 1.0
+    can_id: 13
+    gear_ratio: 125.0
     inverted: false
-    neutral_mode: brake
+    neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
     supply_current_limit: 30.0
-    kP: 0.0
+    kP: 0.25
     kS: 0.0
-    kV: 0.0
+    kV: 0.25
   rear_right_wheel_joint:
-    can_id: -1
-    gear_ratio: 1.0
+    can_id: 37
+    gear_ratio: 125.0
     inverted: false
-    neutral_mode: brake
+    neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
     supply_current_limit: 30.0
-    kP: 0.0
+    kP: 0.25
     kS: 0.0
-    kV: 0.0
+    kV: 0.25
 
   # ---- Arms: linear actuators on Talon FXS (brushed DC) ----
   # Open loop like the old ESP32: a command is a fraction of max_velocity, so with
