@@ -425,11 +425,11 @@
     <child link="front_camera_color_frame"/>
   </joint>
 
-  <link name="front_camera_color_optical_frame"/>
+  <link name="rgbd_blue_rgb_camera_optical_frame"/>
   <joint name="front_camera_color_optical_frame_joint" type="fixed">
     <origin xyz="0 0 0" rpy="-1.5708 -1.5708 0"/>
     <parent link="front_camera_color_frame"/>
-    <child link="front_camera_color_optical_frame"/>
+    <child link="rgbd_blue_rgb_camera_optical_frame"/>
   </joint>
 
   <link name="unilidar_link">
@@ -450,7 +450,7 @@
     </collision>
   </link>
   <joint name="unilidar_joint" type="fixed">
-    <origin xyz="0 0 0.05" rpy="0 0 0"/>
+    <origin xyz="0 0 0.05" rpy="3.14159265 0 0.785"/>
     <parent link="frame_assembly"/>
     <child link="unilidar_link"/>
   </joint>
@@ -491,11 +491,11 @@
     <child link="rear_camera_color_frame"/>
   </joint>
 
-  <link name="rear_camera_color_optical_frame"/>
+  <link name="rgbd_orange_rgb_camera_optical_frame"/>
   <joint name="rear_camera_color_optical_frame_joint" type="fixed">
     <origin xyz="0 0 0" rpy="-1.5708 -1.5708 0"/>
     <parent link="rear_camera_color_frame"/>
-    <child link="rear_camera_color_optical_frame"/>
+    <child link="rgbd_orange_rgb_camera_optical_frame"/>
   </joint>
 
 </robot>
