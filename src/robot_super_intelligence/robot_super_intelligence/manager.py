@@ -11,6 +11,7 @@ from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from robot_control_msgs.msg import RobotState
+from std_srvs.srv import SetBool
 
 from .arena_markers import ArenaMarkers
 from .child_operation import ChildOperation
@@ -47,6 +48,7 @@ class StateManager(Node):
         self.busy = False
         self.run = None
         self.arena_markers = ArenaMarkers(self)
+        self.berm_obstacle_client = self.create_client(SetBool, 'SetBermObstacle')
         self.control = ControlRouting(
             self, is_busy=lambda: self.busy,
             is_stopping=lambda: self.run is not None and bool(self.run.reason),

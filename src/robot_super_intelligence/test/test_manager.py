@@ -32,7 +32,9 @@ from visualization_msgs.msg import Marker, MarkerArray
 from robot_super_intelligence.manager import StateManager
 from robot_super_intelligence.machine import Machine
 from robot_super_intelligence.outcomes import Outcome
-from robot_super_intelligence.states import BrunoEarlyDump, RunEnd
+from robot_super_intelligence.states import (
+    BrunoEarlyDump, DisableBermObstacle, EnableBermObstacle, RunEnd,
+)
 
 
 NAMESPACES = count()
@@ -208,6 +210,29 @@ def result(s, goal):
     future = goal.get_result_async()
     s.until(future.done)
     return future.result()
+
+
+def test_berm_states_use_one_manager_service_client(system):
+    requests = []
+
+    def set_berm(request, response):
+        requests.append(request.data)
+        response.success = True
+        return response
+
+    system.node.create_service(SetBool, 'SetBermObstacle', set_berm)
+    client = system.manager.berm_obstacle_client
+    system.until(client.service_is_ready)
+    for state_type, expected in (
+        (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED),
+        (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED),
+    ):
+        outcomes = []
+        state_type(client).start(None, outcomes.append)
+        system.until(lambda: outcomes)
+        assert outcomes == [expected]
+    assert requests == [False, True]
+    assert not any(r.requested for r in system.routines.values())
 
 
 def test_startup_estop_requires_explicit_clear_to_enable_teleop(system):

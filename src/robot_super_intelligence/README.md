@@ -88,6 +88,38 @@ robot's footprint at that pose can prevent planning even when another pose
 in the region would fit. If Nav2 finishes outside the requested limits, the
 region server reports `OUTSIDE_REGION` and the traversal fails.
 
+## Berm obstacle states
+
+`EnableBermObstacle` and `DisableBermObstacle` share the manager's
+`berm_obstacle_client` for [`/SetBermObstacle`](../robot_navigation/README.md#set-the-berm-obstacle)
+(`std_srvs/srv/SetBool`). Pass that client to either state's constructor.
+The states send no motion commands and leave mux selection unchanged.
+
+| State | Request | Successful outcome |
+| --- | --- | --- |
+| `EnableBermObstacle` | `data: true` | `BERM_OBSTACLE_ENABLED` |
+| `DisableBermObstacle` | `data: false` | `BERM_OBSTACLE_DISABLED` |
+
+Both states wait asynchronously for a positive service response. An absent
+service, a rejected request or a failed call returns `FAILED`. The mission
+deadline bounds the wait. The response acknowledges the requested mask state.
+Each costmap applies the mask on its next update. Canceling a state ignores
+late replies but cannot undo a request already received by the service.
+
+To check the states in the Jazzy container after building the package, run
+these tests from the workspace root. They use a mock service in a separate
+ROS domain and require neither Gazebo nor hardware.
+
+```bash
+source setup_terminal.sh
+ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+  python3 -m pytest -q src/robot_super_intelligence/test/test_berm_obstacle.py \
+  src/robot_super_intelligence/test/test_manager.py::test_berm_states_use_one_manager_service_client
+```
+
+Expect both states to report their matching outcome after acknowledgement
+and no state transition from a late reply after cancellation.
+
 ## Ownership and stopping
 
 The robot starts in ESTOP. Send `true` to `/robot_state/estop` (`std_srvs/SetBool`)
