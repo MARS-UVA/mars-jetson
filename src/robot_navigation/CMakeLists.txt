@@ -28,6 +28,8 @@ install(FILES scripts/arena_configs.py DESTINATION lib/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_navigation_launch test/test_navigation_launch.py)
+  ament_add_pytest_test(test_berm_danger test/test_berm_danger.py
+    ENV "RMW_IMPLEMENTATION=rmw_fastrtps_cpp" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")
   ament_add_pytest_test(test_navigate_to_region test/test_navigate_to_region.py
     ENV "RMW_IMPLEMENTATION=rmw_fastrtps_cpp" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")
 endif()

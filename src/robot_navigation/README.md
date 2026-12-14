@@ -147,9 +147,9 @@ This action does not select a command source or change robot mode.
 
 ## Arena markers
 
-Arena markers are disabled by default so navigation can run outside the arena.
-Providing a nonempty `arena_name` enables four fixed region outlines and labels
-on `/arena/markers`. Each region uses its name as the marker namespace.
+The navigation launch defaults to `arena_name:=ARENA_NASA`. A nonempty
+`arena_name` enables four fixed region outlines and labels on `/arena/markers`
+and starts `berm_danger`. Each region uses its name as the marker namespace.
 The state manager reads the `Construction zone` LINE_STRIP polygon from this topic.
 In RViz, set the fixed frame to `map` and add a MarkerArray display for that topic.
 Enable an arena on the navigation launch, or run only the visualization node:
@@ -169,10 +169,39 @@ To enable markers through the regular startup launch:
 ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true arena_name:=ARENA_NASA
 ```
 
-The startup launch forwards `arena_name` to navigation. Omitting it disables
-markers; supplying it without `enable_nav2:=true` does not start the node.
+The startup launch forwards `arena_name` when `enable_nav2:=true`. Set the
+arena name to an empty string to disable both the markers and berm mask.
 Both RViz configurations include an Arena regions display. Navigation RViz uses
 fixed frame `map`; the regular view keeps its existing fixed frame.
+
+### Set the berm obstacle
+
+`berm_danger` enables the keepout when it first receives a `Berm` line strip
+in `map` on `/arena/markers` (`visualization_msgs/msg/MarkerArray`). It publishes
+`/berm_filter_info` (`nav2_msgs/msg/CostmapFilterInfo`) and `/berm_mask`
+(`nav_msgs/msg/OccupancyGrid`) with transient local durability so both Nav2
+costmaps can pick up the latest mask when they start.
+
+Use `/SetBermObstacle` (`std_srvs/srv/SetBool`) in place of the old toggle
+service. Repeating a request leaves the obstacle in the requested state.
+Before the first valid outline, the service returns `success: false`.
+Afterwards, success confirms the mask state. Each costmap applies it on
+its own update cycle. Disabling the mask leaves sensor obstacles intact.
+
+For a stationary Gazebo check, run `./gazebo_nav_deploy.sh`. In RViz, add a
+Map display for `/berm_mask` with transient local durability. The rectangle
+starts occupied. Run the following in another Jazzy container terminal,
+checking the mask and global costmap after each request.
+
+```bash
+source setup_terminal.sh
+ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: false}'
+ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: true}'
+```
+
+Expect the mask cells to change from 100 to 0 and back to 100. The local
+costmap shows the same change when its rolling window covers the berm.
+The arena outline stays visible in both states.
 
 ## Test final heading alignment
 
