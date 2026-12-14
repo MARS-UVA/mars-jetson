@@ -10,9 +10,8 @@ controller_server:
       # Speeds. The velocity smoother (smoothers.yaml) still applies its
       # 0.60 m/s, 2.40 rad/s and 0.60 m/s^2 limits on top of these.
       #
-      # Lower than RPP's 0.60: every segment ends in a full stop, and 0.40
-      # equals the smoother's reverse limit (min_velocity -0.40), so forward
-      # and reverse segments drive at the same speed.
+      # Match the smoother's reverse limit so forward and reverse segments
+      # drive at the same speed.
       max_linear_speed: 0.40
       # Braking profile v = sqrt(2 * decel * remaining). Below the smoother's
       # 0.60 m/s^2 so the smoother never has to cut the braking short.

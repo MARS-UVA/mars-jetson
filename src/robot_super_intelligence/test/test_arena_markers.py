@@ -113,6 +113,7 @@ def test_excavation_approach_validation_deletion_and_expiry():
     marker.header.frame_id = 'map'
     marker.pose.position.x, marker.pose.position.y = 2.5, 3.875
     marker.pose.orientation.z = 1.0
+    marker.pose.orientation.w = 0.0
     marker.lifetime.sec = 1
     source.update(MarkerArray(markers=[marker]))
     goal = source.excavation_goal()
@@ -186,6 +187,7 @@ def test_start_approach_validation_deletion_and_expiry():
     marker.header.frame_id = 'map'
     marker.pose.position.x, marker.pose.position.y = 1.5, 1.0
     marker.pose.orientation.z = 2.0  # Unnormalized on purpose.
+    marker.pose.orientation.w = 0.0
     marker.lifetime.sec = 1
     source.update(MarkerArray(markers=[marker]))
     goal = source.start_goal()

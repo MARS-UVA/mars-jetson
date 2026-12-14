@@ -137,6 +137,29 @@ In RViz, select fixed frame `map` and add `/rtabmap/cloud_map` as a PointCloud2
 display to view the accumulated map. Odometry is published on
 `/ground_truth/odom` for both LiDAR and RGB-D simulation mapping.
 
+### Check the NASA arena perimeter in Gazebo
+
+All five NASA worlds include the same [arena frame](models/arena_frame_nasa/model.sdf).
+Four fixed gray PVC pipes, each 17 cm in diameter, sit on the floor against
+the inside faces of the existing walls. Their visual and collision cylinders
+meet at the corners. The wall coordinates stay the same. At pipe center
+height, the clear rectangle spans X = 0.17–6.71 m and Y = 0.17–4.83 m.
+The UCF arena has no perimeter pipes.
+
+From the workspace root in the Jazzy container, launch the rocky NASA arena.
+This check uses simulation only.
+
+```bash
+./gazebo_nav_deploy.sh choose_sim_map:=arena_nasa_copy2.world
+```
+
+In Gazebo, check all four corners for gaps and the left wall for the
+AprilTag board above the pipe. The rock nearest the top pipe moved inward
+14 cm in `arena_nasa_copy2.world` and 7 cm in `arena_nasa_copy3.world`.
+To check the pipe dimensions and tag priors without launching a simulator,
+run `python3 -m pytest -q src/startup/test/test_arena_origins.py` in the
+sourced container. All cases should pass.
+
 ### Anchor a fresh RTAB-Map map with surveyed AprilTags
 
 `rtabmap_marker_priors:=auto` selects tag 1's surveyed pose for the selected
@@ -144,14 +167,13 @@ bundled world. Each world's lower-X/lower-Y interior corner is `(0, 0)`.
 The NASA worlds span `x=0..6.88`, `y=0..5`; the UCF clear interior spans
 `x=0..9.04`, `y=0..4.47` (excluding wall thickness).
 
-`startup/marker_priors.py` uses the detector's PnP frame: X image-right,
-Y image-up, Z out of the printed face. This differs from the native AprilTag
-library's pose convention. The main NASA board origin is `(0, 1.09, 0.25)`,
-centering the full board at Y=1 on the 2 x 2 m starting-zone wall.
-Its tag-1 prior is approximately `(0.005, 1.09, 0.25)` with RPY
-`(pi/2, 0, pi/2)`. The 5 mm X offset accounts for the textured box face.
-Other worlds retain their own board placements and use corresponding priors.
-Only tag 1 is surveyed; the other board tags are not assigned fixed priors.
+`startup/marker_priors.py` uses the detector's PnP frame with X image-right,
+Y image-up and Z out of the printed face. Only tag 1 has a fixed prior.
+The default `arena_nasa.world` has a single tag centered at `(0, 1, 0.25)`.
+Its textured face is at `(0.005, 1, 0.25)` with RPY `(pi/2, 0, pi/2)`.
+The three NASA copy worlds and the crater world place the four-tag board
+at `(0.05, 0.5, 0.45)`, leaving 1.5 cm between the bottom row and the top
+of the pipe. Their tag-1 face is approximately at `(0.055, 0.5, 0.45)`.
 
 Override with `rtabmap_marker_priors:="id x y z roll pitch yaw"` for a custom
 layout, or an empty value to disable priors. Positions are meters and angles

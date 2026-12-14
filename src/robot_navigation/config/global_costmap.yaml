@@ -12,7 +12,8 @@ global_costmap:
       # Match the local envelope; Hybrid-A* checks it at each heading.
       footprint: "[[0.83, 0.37], [-0.83, 0.37], [-0.83, -0.37], [0.83, -0.37]]"
       footprint_padding: 0.03
-      plugins: [static_layer, inflation_layer]
+      # Nav2 runs filters after all plugins. Mark the berm before inflation.
+      plugins: [static_layer, keepout_filter, inflation_layer]
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_topic: /rtabmap/map
@@ -21,6 +22,11 @@ global_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         inflation_radius: 1.0
-        # Slower decay keeps narrow gaps costly across the inflation radius.
+        # Give the planner a wider clearance preference than the local controller.
         cost_scaling_factor: 2.0
+      # Berm keepout, enabled by default and controlled by /SetBermObstacle.
+      keepout_filter:
+        plugin: nav2_costmap_2d::KeepoutFilter
+        enabled: true
+        filter_info_topic: /berm_filter_info
       always_send_full_costmap: true

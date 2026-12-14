@@ -7,12 +7,15 @@ from unittest.mock import Mock
 
 from autonomy_msgs.action import Dig, ManageRobot
 from geometry_msgs.msg import PoseStamped
-from nav2_msgs.action import NavigateToPose
-from robot_action_interfaces.action import DriveStraight, EmptyDrums, RaiseArms, Spin
+from robot_action_interfaces.action import DriveStraight, EmptyDrums, NavigateToRegion, RaiseArms, Spin
+from robot_action_interfaces.msg import GoalTolerance
 
 from robot_super_intelligence.machines import BrunoOneCycle, MACHINES
 from robot_super_intelligence.outcomes import Outcome
-from robot_super_intelligence.states import AlignToBerm, BrunoTraverseToExcavation, RunEnd
+from robot_super_intelligence.states import (
+    AlignToBerm, BrunoTraverseToExcavation, DisableBermObstacle, EnableBermObstacle,
+    RaiseArmsFully, RunEnd,
+)
 
 
 def pose(yaw=0.0):
@@ -47,20 +50,31 @@ def test_registered_under_new_name_and_requires_all_three_markers():
 def test_align_before_dump_then_return_orange_end_toward_excavation():
     markers = arena()
     request = ManageRobot.Goal(routine_index=0, time_limit_sec=120.0)
-    machine = BrunoOneCycle.from_goal(request, markers)
+    machine = BrunoOneCycle.from_goal(request, markers, berm_obstacle_client=Mock())
     dispatch = Mock()
-    for state, goal in (
-        ('Excavate', Dig.Goal(index=0)),
-        ('TraverseToConstruction', NavigateToPose.Goal(pose=markers.construction_goal())),
-    ):
-        assert machine.state_name == state
-        machine.state.start(dispatch, machine.advance)
-        sent_goal, on_result = dispatch.call_args.args
-        if state == 'Excavate':
-            assert sent_goal == goal
-        else:
-            assert math.isclose(sent_goal.pose.pose.position.y, 1.5)
-        on_result('SUCCESS')
+    assert machine.current is EnableBermObstacle
+    machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
+    assert machine.state_name == 'Excavate'
+    machine.state.start(dispatch, machine.advance)
+    dig, on_result = dispatch.call_args.args
+    assert dig == Dig.Goal(index=0)
+    on_result('SUCCESS')
+    assert machine.state_name == 'RaiseArmsFully'
+    machine.state.start(dispatch, machine.advance)
+    arms, on_result = dispatch.call_args.args
+    assert arms == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, height=1.0)
+    on_result('SUCCESS')
+    assert machine.state_name == 'TraverseToConstruction'
+    machine.state.start(dispatch, machine.advance)
+    staging, on_result = dispatch.call_args.args
+    assert isinstance(staging, NavigateToRegion.Goal)
+    assert staging.tolerance == GoalTolerance(x=0.15, y=0.50, require_heading=False)
+    assert staging.target_pose.header.frame_id == 'arena'
+    assert math.isclose(staging.target_pose.pose.position.x, 0.0, abs_tol=1e-9)
+    assert math.isclose(staging.target_pose.pose.position.y, 2.40)
+    assert markers.construction_goal.return_value.pose.position.y == 1.50
+    assert staging.target_pose.pose.orientation == markers.berm_goal.return_value.pose.orientation
+    on_result('SUCCESS')
     assert machine.current is AlignToBerm
     markers.berm_goal.return_value = pose(-math.pi / 2)
     machine.state.start(dispatch, machine.advance)
@@ -72,11 +86,17 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     assert machine.current is AlignToBerm
     assert machine.completed_cycles == 0
     on_result('SUCCESS')
+    assert machine.current is DisableBermObstacle
+    assert machine.restore_berm
+    machine.advance(Outcome.BERM_OBSTACLE_DISABLED)
     assert machine.state_name == 'BrunoEnterBerm'
     machine.state.start(dispatch, machine.advance)
     entry, complete = dispatch.call_args.args
     assert isinstance(entry, DriveStraight.Goal)
-    assert entry.target_y == 0.90 and entry.distance > 0
+    assert entry.target_y == 0.90 and math.isclose(entry.distance, 2.05)
+    # Fully raised URDF collision envelope, rounded outward to the nearest mm.
+    raised_radius = math.hypot(0.607, 0.356)
+    assert entry.target_y - 0.01 - raised_radius >= 0.16
     complete('SUCCESS')
     assert machine.state_name == 'BrunoEarlyDump'
     machine.state.start(dispatch, machine.advance)
@@ -91,8 +111,13 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     machine.state.start(dispatch, machine.advance)
     exit_goal, complete = dispatch.call_args.args
     assert isinstance(exit_goal, DriveStraight.Goal)
-    assert exit_goal.target_y == 1.50 and exit_goal.distance < 0
+    assert exit_goal.target_y == 2.40 and math.isclose(exit_goal.distance, -1.75)
     complete('SUCCESS')
+    assert machine.current == 'RestoreBermObstacle'
+    assert machine.state is machine.states[EnableBermObstacle]
+    assert machine.restore_berm
+    machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
+    assert not machine.restore_berm
     assert machine.current is BrunoTraverseToExcavation
     assert machine.result is None
     assert machine.completed_cycles == 1
@@ -103,10 +128,12 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     markers.excavation_goal.return_value = latest
     machine.state.start(dispatch, machine.advance)
     sent_goal, on_result = dispatch.call_args.args
-    assert isinstance(sent_goal, NavigateToPose.Goal)
-    assert sent_goal.pose.header == original.header
-    assert sent_goal.pose.pose.position == original.pose.position
-    q = sent_goal.pose.pose.orientation
+    assert isinstance(sent_goal, NavigateToRegion.Goal)
+    assert sent_goal.tolerance == GoalTolerance(
+        x=0.50, y=0.30, yaw=math.radians(30), require_heading=True)
+    assert sent_goal.target_pose.header == original.header
+    assert sent_goal.target_pose.pose.position == original.pose.position
+    q = sent_goal.target_pose.pose.orientation
     assert math.isclose(abs(q.w), 1.0) and math.isclose(q.z, 0.0, abs_tol=1e-9)
     assert latest == original
     on_result('SUCCESS')
@@ -119,8 +146,11 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
 def test_failed_or_missing_alignment_ends_before_dump():
     for missing in (True, False):
         markers = arena()
-        machine = BrunoOneCycle.from_goal(ManageRobot.Goal(time_limit_sec=120.0), markers)
+        machine = BrunoOneCycle.from_goal(
+            ManageRobot.Goal(time_limit_sec=120.0), markers, berm_obstacle_client=Mock())
+        machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
         machine.advance(Outcome.EXCAVATE_SUCCESS)
+        machine.advance(Outcome.ARMS_FULLY_RAISED)
         machine.advance(Outcome.CONSTRUCTION_REACHED)
         if missing:
             markers.berm_goal.return_value = None
@@ -134,6 +164,21 @@ def test_failed_or_missing_alignment_ends_before_dump():
         assert machine.current is RunEnd
         assert machine.result is Outcome.FAILED
         assert machine.completed_cycles == 0
+
+
+def test_failed_arm_raise_ends_before_construction_traversal():
+    machine = BrunoOneCycle.from_goal(
+        ManageRobot.Goal(time_limit_sec=120.0), arena(), berm_obstacle_client=Mock())
+    machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
+    machine.advance(Outcome.EXCAVATE_SUCCESS)
+    assert machine.state is machine.states[RaiseArmsFully]
+    dispatch = Mock()
+    machine.state.start(dispatch, machine.advance)
+    _, complete = dispatch.call_args.args
+    complete('CHILD_FAILED')
+    assert machine.current is RunEnd
+    assert machine.result is Outcome.FAILED
+    assert dispatch.call_count == 1
 
 
 def test_orange_heading_follows_rotated_marker_and_handles_lost_goal():
@@ -151,7 +196,8 @@ def test_orange_heading_follows_rotated_marker_and_handles_lost_goal():
 
 
 def test_transitions_cover_all_declared_outcomes():
-    machine = BrunoOneCycle.from_goal(ManageRobot.Goal(time_limit_sec=120.0), arena())
+    machine = BrunoOneCycle.from_goal(
+        ManageRobot.Goal(time_limit_sec=120.0), arena(), berm_obstacle_client=Mock())
     for name, state in machine.states.items():
         if name != machine.end_state:
             for outcome in state.outcomes:

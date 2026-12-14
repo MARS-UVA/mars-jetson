@@ -1,32 +1,43 @@
-<!--
-  This Behavior Tree replans the global path periodically at 1 Hz and it also has
-  recovery actions specific to planning / control as well as general system issues.
-  This will be continuous if a kinematically valid planner is selected.
--->
+<!-- Validate the remaining path at 1 Hz. Always plan on entry and after recovery. -->
 <root BTCPP_format="4" main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
     <RecoveryNode number_of_retries="6" name="NavigateRecovery">
-      <PipelineSequence name="NavigateWithReplanning">
-        <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
-        <!-- navigation.launch.py replaces the default with its selected planner plugin ID. -->
-        <PlannerSelector selected_planner="{selected_planner}" default_planner="__DEFAULT_PLANNER__" topic_name="planner_selector"/>
-        <RateController hz="1.0">
-          <RecoveryNode number_of_retries="1" name="ComputePathToPose">
-            <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
-            <Sequence>
-              <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
-              <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
-            </Sequence>
-          </RecoveryNode>
-        </RateController>
-        <RecoveryNode number_of_retries="1" name="FollowPath">
-          <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
-          <Sequence>
-            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
-            <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
-          </Sequence>
-        </RecoveryNode>
-      </PipelineSequence>
+      <RecoveryNode number_of_retries="1" name="ControllerRecovery">
+        <Sequence>
+          <!-- A new run can have the same goal as the previous one. -->
+          <Script code="path_ready := false"/>
+          <PipelineSequence name="NavigateWithReplanning">
+            <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+            <!-- navigation.launch.py replaces the default with its selected planner plugin ID. -->
+            <PlannerSelector selected_planner="{selected_planner}" default_planner="__DEFAULT_PLANNER__" topic_name="planner_selector"/>
+            <RateController hz="1.0">
+              <Fallback name="ReuseOrComputePath">
+                <Sequence>
+                  <Inverter>
+                    <GlobalUpdatedGoal/>
+                  </Inverter>
+                  <ScriptCondition code="path_ready"/>
+                  <IsPathValid path="{path}"/>
+                </Sequence>
+                <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+                  <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}"
+                                     error_code_id="{compute_path_error_code}" _onSuccess="path_ready = true"/>
+                  <Sequence>
+                    <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+                    <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+                  </Sequence>
+                </RecoveryNode>
+              </Fallback>
+            </RateController>
+            <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+          </PipelineSequence>
+        </Sequence>
+        <!-- Retry from planning even when only the local costmap saw the obstacle. -->
+        <Sequence>
+          <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+          <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+        </Sequence>
+      </RecoveryNode>
       <Sequence>
         <Fallback>
           <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>

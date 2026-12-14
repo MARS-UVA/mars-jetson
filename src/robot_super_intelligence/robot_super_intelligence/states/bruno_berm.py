@@ -9,11 +9,14 @@ from ..outcomes import Outcome
 from .action_step import ActionStep
 
 
-ENTRY_Y = 0.90  # meters from the NASA arena wall at Y = 0
-TRAVEL_MARGIN = 0.25  # Nav2 can finish 0.20 m short of staging.
+# Distances in meters from the NASA arena wall at Y = 0.
+STAGING_Y = 2.40
+# Both entry machines fully raise the arms before staging for this turn.
+ENTRY_Y = 0.90
+EXIT_MARGIN = 0.25
 
 
-def berm_approach(arena_markers):
+def berm_approach(arena_markers, staging_y_tolerance=0.0):
     if arena_markers is None:
         return None
     construction = arena_markers.construction_goal()
@@ -24,23 +27,22 @@ def berm_approach(arena_markers):
     q = berm.pose.orientation
     yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
     x, y = math.cos(yaw), math.sin(yaw)
-    center = berm.pose.position
-    approach = construction.pose.position
-    distance = (center.x - approach.x) * x + (center.y - approach.y) * y
-    if not math.isfinite(distance) or distance <= 0.0:
-        return None
-
-    # Use the construction approach depth on the line through the berm center.
-    staging = deepcopy(construction)
-    staging.pose.position.x = center.x - distance * x
-    staging.pose.position.y = center.y - distance * y
-    staging.pose.orientation = berm.pose.orientation
     if abs(y) < 1e-6:
         return None
-    entry_distance = (ENTRY_Y - staging.pose.position.y) / y
-    if not 0.0 < entry_distance <= distance:
+    # Intersect the berm centerline with the staging Y, clear of the keepout.
+    center = berm.pose.position
+    distance = (center.y - STAGING_Y) / y
+    entry_distance = (ENTRY_Y - STAGING_Y) / y
+    if not math.isfinite(distance) or not 0.0 < entry_distance <= distance:
         return None
-    return staging, berm, entry_distance + TRAVEL_MARGIN
+
+    staging = deepcopy(construction)
+    staging.pose.position.x = center.x - distance * x
+    staging.pose.position.y = STAGING_Y
+    staging.pose.orientation = berm.pose.orientation
+    # Allow the full staging error along the drive heading, plus 5 cm.
+    entry_limit = entry_distance + staging_y_tolerance / abs(y) + 0.05
+    return staging, berm, entry_limit, entry_distance + EXIT_MARGIN
 
 
 class BrunoEnterBerm(ActionStep):
