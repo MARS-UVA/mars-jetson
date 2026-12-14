@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 from autonomy_msgs.action import Dig, ManageRobot
 from geometry_msgs.msg import PoseStamped
-from nav2_msgs.action import NavigateToPose
-from robot_action_interfaces.action import DriveStraight, EmptyDrums, RaiseArms, Spin
+from robot_action_interfaces.action import DriveStraight, EmptyDrums, NavigateToRegion, RaiseArms, Spin
+from robot_action_interfaces.msg import GoalTolerance
 
 from robot_super_intelligence.machines import BrunoOneCycle, MACHINES
 from robot_super_intelligence.outcomes import Outcome
@@ -49,18 +49,22 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     request = ManageRobot.Goal(routine_index=0, time_limit_sec=120.0)
     machine = BrunoOneCycle.from_goal(request, markers)
     dispatch = Mock()
-    for state, goal in (
-        ('Excavate', Dig.Goal(index=0)),
-        ('TraverseToConstruction', NavigateToPose.Goal(pose=markers.construction_goal())),
-    ):
-        assert machine.state_name == state
-        machine.state.start(dispatch, machine.advance)
-        sent_goal, on_result = dispatch.call_args.args
-        if state == 'Excavate':
-            assert sent_goal == goal
-        else:
-            assert math.isclose(sent_goal.pose.pose.position.y, 1.5)
-        on_result('SUCCESS')
+    assert machine.state_name == 'Excavate'
+    machine.state.start(dispatch, machine.advance)
+    dig, on_result = dispatch.call_args.args
+    assert dig == Dig.Goal(index=0)
+    on_result('SUCCESS')
+    assert machine.state_name == 'TraverseToConstruction'
+    machine.state.start(dispatch, machine.advance)
+    staging, on_result = dispatch.call_args.args
+    assert isinstance(staging, NavigateToRegion.Goal)
+    assert staging.tolerance == GoalTolerance(x=0.15, y=0.50, require_heading=False)
+    assert staging.target_pose.header.frame_id == 'arena'
+    assert math.isclose(staging.target_pose.pose.position.x, 0.0, abs_tol=1e-9)
+    assert math.isclose(staging.target_pose.pose.position.y, 2.40)
+    assert markers.construction_goal.return_value.pose.position.y == 1.50
+    assert staging.target_pose.pose.orientation == markers.berm_goal.return_value.pose.orientation
+    on_result('SUCCESS')
     assert machine.current is AlignToBerm
     markers.berm_goal.return_value = pose(-math.pi / 2)
     machine.state.start(dispatch, machine.advance)
@@ -76,7 +80,9 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     machine.state.start(dispatch, machine.advance)
     entry, complete = dispatch.call_args.args
     assert isinstance(entry, DriveStraight.Goal)
-    assert entry.target_y == 0.90 and entry.distance > 0
+    assert entry.target_y == 1.12 and math.isclose(entry.distance, 1.83)
+    # Even at the wall-side edge of DriveStraight's stopping tolerance.
+    assert entry.target_y - 0.01 - math.hypot(0.86, 0.40) >= 0.16
     complete('SUCCESS')
     assert machine.state_name == 'BrunoEarlyDump'
     machine.state.start(dispatch, machine.advance)
@@ -91,7 +97,7 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     machine.state.start(dispatch, machine.advance)
     exit_goal, complete = dispatch.call_args.args
     assert isinstance(exit_goal, DriveStraight.Goal)
-    assert exit_goal.target_y == 1.50 and exit_goal.distance < 0
+    assert exit_goal.target_y == 2.40 and math.isclose(exit_goal.distance, -1.53)
     complete('SUCCESS')
     assert machine.current is BrunoTraverseToExcavation
     assert machine.result is None
@@ -103,10 +109,12 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     markers.excavation_goal.return_value = latest
     machine.state.start(dispatch, machine.advance)
     sent_goal, on_result = dispatch.call_args.args
-    assert isinstance(sent_goal, NavigateToPose.Goal)
-    assert sent_goal.pose.header == original.header
-    assert sent_goal.pose.pose.position == original.pose.position
-    q = sent_goal.pose.pose.orientation
+    assert isinstance(sent_goal, NavigateToRegion.Goal)
+    assert sent_goal.tolerance == GoalTolerance(
+        x=0.50, y=0.30, yaw=math.radians(30), require_heading=True)
+    assert sent_goal.target_pose.header == original.header
+    assert sent_goal.target_pose.pose.position == original.pose.position
+    q = sent_goal.target_pose.pose.orientation
     assert math.isclose(abs(q.w), 1.0) and math.isclose(q.z, 0.0, abs_tol=1e-9)
     assert latest == original
     on_result('SUCCESS')

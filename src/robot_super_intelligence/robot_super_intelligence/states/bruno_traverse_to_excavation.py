@@ -1,11 +1,16 @@
 """Return to the excavation approach with Bruno's orange end facing inward."""
 
 from copy import deepcopy
+import math
+
+from robot_action_interfaces.msg import GoalTolerance
 
 from .traverse_to_excavation import TraverseToExcavation
 
 
 class BrunoTraverseToExcavation(TraverseToExcavation):
+    tolerance = GoalTolerance(x=0.50, y=0.30, yaw=math.radians(30), require_heading=True)
+
     def __init__(self, excavation_goal):
         if not callable(excavation_goal):
             raise ValueError('An excavation goal provider is required')

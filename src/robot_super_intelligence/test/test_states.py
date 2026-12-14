@@ -6,6 +6,8 @@ from unittest.mock import Mock
 import pytest
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
+from robot_action_interfaces.action import NavigateToRegion
+from robot_action_interfaces.msg import GoalTolerance
 from robot_super_intelligence.states.state import State
 from robot_super_intelligence.states import (
     Traverse, TraverseToConstruction, TraverseToExcavation, Excavate, DumpMaterial,
@@ -63,8 +65,13 @@ def test_configured_traversal_dispatches_and_maps_result(state_type, expected):
     dispatch, complete = Mock(), Mock()
     state.start(dispatch, complete)
     goal, callback = dispatch.call_args.args
-    assert isinstance(goal, NavigateToPose.Goal)
-    assert goal.pose == target
+    assert isinstance(goal, NavigateToRegion.Goal)
+    assert goal.target_pose == target
+    if state_type == TraverseToConstruction:
+        assert goal.tolerance == GoalTolerance(x=0.15, y=0.50, require_heading=False)
+    else:
+        assert goal.tolerance == GoalTolerance(x=0.20, y=0.20, yaw=0.20, require_heading=True)
+    assert goal.tolerance is not state.tolerance
     complete.assert_not_called()
     callback('SUCCESS')
     complete.assert_called_once_with(expected)

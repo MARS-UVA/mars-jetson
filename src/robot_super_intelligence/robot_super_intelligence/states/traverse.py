@@ -1,14 +1,17 @@
 """Base class for machine states that navigate to a supplied destination."""
 
 from abc import abstractmethod
+from copy import deepcopy
 
-from nav2_msgs.action import NavigateToPose
+from robot_action_interfaces.action import NavigateToRegion
+from robot_action_interfaces.msg import GoalTolerance
 
 from .state import State
 from ..outcomes import Outcome
 
 
 class Traverse(State):
+    tolerance = GoalTolerance(x=0.20, y=0.20, yaw=0.20, require_heading=True)
     failure_outcomes = frozenset({
         Outcome.PLANNING_FAILED, Outcome.NAVIGATION_IMPOSSIBLE, Outcome.POSSIBLY_BEACHED,
     })
@@ -23,13 +26,18 @@ class Traverse(State):
     def success_outcome(self):
         """Outcome reported when the destination is reached."""
 
-    def start(self, dispatch, on_complete):
+    def make_goal(self):
         target = self.goal_provider()
         if target is None:
+            return None
+        return NavigateToRegion.Goal(target_pose=target, tolerance=deepcopy(self.tolerance))
+
+    def start(self, dispatch, on_complete):
+        goal = self.make_goal()
+        if goal is None:
             on_complete(Outcome.FAILED)
             return
-        dispatch(NavigateToPose.Goal(pose=target),
-                 lambda outcome: on_complete(self.navigation_outcome(outcome)))
+        dispatch(goal, lambda outcome: on_complete(self.navigation_outcome(outcome)))
 
     def navigation_outcome(self, outcome):
         if outcome == 'SUCCESS':

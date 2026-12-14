@@ -7,7 +7,7 @@ from action_msgs.msg import GoalStatus
 from autonomy_msgs.action import Dig, Dump
 from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 from rclpy.action import ActionClient
-from robot_action_interfaces.action import DriveStraight, EmptyDrums, RaiseArms, Spin
+from robot_action_interfaces.action import DriveStraight, EmptyDrums, NavigateToRegion, RaiseArms, Spin
 from robot_control_msgs.msg import RobotState
 
 from .outcomes import Outcome
@@ -27,6 +27,13 @@ class Operation:
         return 'SUCCESS' if succeeded else 'CHILD_FAILED'
 
 
+def valid_pose(pose):
+    p, q = pose.pose.position, pose.pose.orientation
+    values = (p.x, p.y, p.z, q.x, q.y, q.z, q.w)
+    return (bool(pose.header.frame_id.strip()) and all(math.isfinite(v) for v in values)
+            and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1.0) < 1e-3)
+
+
 class NavigationOperation(Operation):
     goal_type = NavigateToPose.Goal
     source = 'navigation'
@@ -39,11 +46,7 @@ class NavigationOperation(Operation):
         return NavigateToPose.Goal(pose=request.target_pose)
 
     def valid(self, goal):
-        pose = goal.pose
-        p, q = pose.pose.position, pose.pose.orientation
-        values = (p.x, p.y, p.z, q.x, q.y, q.z, q.w)
-        return (bool(pose.header.frame_id) and all(math.isfinite(v) for v in values)
-                and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1.0) < 1e-3)
+        return valid_pose(goal.pose)
 
     def result_outcome(self, response):
         if super().result_outcome(response) == 'SUCCESS':
@@ -52,6 +55,28 @@ class NavigationOperation(Operation):
         if code in (ComputePathToPose.Result.NO_VALID_PATH, FollowPath.Result.NO_VALID_CONTROL):
             return Outcome.PLANNING_FAILED.value
         if code == FollowPath.Result.FAILED_TO_MAKE_PROGRESS:
+            return Outcome.POSSIBLY_BEACHED.value
+        return Outcome.NAVIGATION_IMPOSSIBLE.value
+
+
+class RegionNavigationOperation(Operation):
+    goal_type = NavigateToRegion.Goal
+    source = 'navigation'
+
+    def __init__(self, node):
+        self.client = ActionClient(node, NavigateToRegion, 'navigate_to_region') if node else None
+
+    def valid(self, goal):
+        t = goal.tolerance
+        limits = (t.x, t.y, t.yaw) if t.require_heading else (t.x, t.y)
+        return valid_pose(goal.target_pose) and all(math.isfinite(v) and v >= 0 for v in limits)
+
+    def result_outcome(self, response):
+        if super().result_outcome(response) == 'SUCCESS':
+            return 'SUCCESS'
+        if response.result.outcome in ('NO_VALID_PATH', 'NO_VALID_CONTROL'):
+            return Outcome.PLANNING_FAILED.value
+        if response.result.outcome == 'FAILED_TO_MAKE_PROGRESS':
             return Outcome.POSSIBLY_BEACHED.value
         return Outcome.NAVIGATION_IMPOSSIBLE.value
 

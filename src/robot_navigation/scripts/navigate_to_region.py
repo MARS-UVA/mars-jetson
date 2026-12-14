@@ -5,7 +5,7 @@ import math
 
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped
-from nav2_msgs.action import NavigateToPose
+from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.clock import Clock, ClockType
@@ -135,7 +135,11 @@ class NavigateToRegionServer(Node):
             # Nav2 may have stopped at its own tolerance or drifted out during cancellation.
             return self.check_region(goal) or 'OUTSIDE_REGION'
         self.get_logger().warning(f'Nav2 ended with error {response.result.error_code}')
-        return 'NAVIGATION_FAILED'
+        return {
+            ComputePathToPose.Result.NO_VALID_PATH: 'NO_VALID_PATH',
+            FollowPath.Result.NO_VALID_CONTROL: 'NO_VALID_CONTROL',
+            FollowPath.Result.FAILED_TO_MAKE_PROGRESS: 'FAILED_TO_MAKE_PROGRESS',
+        }.get(response.result.error_code, 'NAVIGATION_FAILED')
 
 
 def main(args=None):

@@ -114,6 +114,7 @@ a time. The server rejects concurrent region requests and invalid goals.
 The result includes `success` and an `outcome` string. A completed request
 returns `SUCCEEDED` or `CANCELED`. Failures include `FRAME_UNAVAILABLE` for
 missing or stale TF (over 0.5 s), `SERVER_UNAVAILABLE`, `GOAL_REJECTED`,
+`NO_VALID_PATH`, `NO_VALID_CONTROL`, `FAILED_TO_MAKE_PROGRESS`,
 `NAVIGATION_FAILED` and `OUTSIDE_REGION`. The last means Nav2 finished
 outside the requested limits. Nav2's own tolerances still apply internally.
 Choose a reachable target because the server does not search for other

@@ -17,7 +17,7 @@ from .child_operation import ChildOperation
 from .control_routing import ControlRouting
 from .operations import (
     DigOperation, DriveStraightOperation, DumpOperation, EmptyDrumsOperation, NavigationOperation,
-    RaiseArmsOperation, SpinOperation,
+    RaiseArmsOperation, RegionNavigationOperation, SpinOperation,
 )
 from .machine_runner import MachineRunner
 from .machines import MACHINES
@@ -59,6 +59,7 @@ class StateManager(Node):
         self.operations_by_goal_type = {
             operation.goal_type: operation for operation in self.operations.values()
         }
+        self.operations_by_goal_type[RegionNavigationOperation.goal_type] = RegionNavigationOperation(self)
         self.operations_by_goal_type[SpinOperation.goal_type] = SpinOperation(self)
         self.operations_by_goal_type[DriveStraightOperation.goal_type] = DriveStraightOperation(self)
         self.operations_by_goal_type[RaiseArmsOperation.goal_type] = RaiseArmsOperation(self)

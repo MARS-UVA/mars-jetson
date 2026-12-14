@@ -65,6 +65,29 @@ DigTraverseDump receive their construction destination from arena markers.
 FullAuto goals are rejected before execution because the current interface has no
 excavation-destination source. Its graph remains available for development and tests.
 
+## Traversal goals
+
+Machine traversals call `/navigate_to_region` using
+`robot_action_interfaces/action/NavigateToRegion`. The navigation launch starts
+the [region server](../robot_navigation/README.md#navigate-to-a-region).
+Standalone `ManageRobot.NAVIGATE` requests still use Nav2's `/navigate_to_pose`.
+Both use the manager's existing navigation command source and cancellation path.
+
+Each state supplies its own `GoalTolerance`. The X and Y columns give the
+maximum absolute errors in the target frame. Both limits must hold.
+
+| Destination | X | Y | Heading error |
+| --- | ---: | ---: | ---: |
+| Construction before alignment or further navigation, including `run_start` | 0.15 m | 0.50 m | Any |
+| Construction before direct entry or dumping (`berm_entry_test`, `dig_traverse_dump`) | 0.15 m | 0.20 m | 0.20 rad |
+| Bruno's orange-first return to excavation | 0.50 m | 0.30 m | 30° |
+| Start, berm center and other traversals | 0.20 m | 0.20 m | 0.20 rad |
+
+The server still plans to the nominal target. A keepout mask covering the
+robot's footprint at that pose can prevent planning even when another pose
+in the region would fit. If Nav2 finishes outside the requested limits, the
+region server reports `OUTSIDE_REGION` and the traversal fails.
+
 ## Ownership and stopping
 
 The robot starts in ESTOP. Send `true` to `/robot_state/estop` (`std_srvs/SetBool`)
@@ -95,10 +118,10 @@ Each class in `states/` declares allowed `Outcome` values. `enter()` resets data
 for each visit; `start(dispatch, on_complete)` calls `on_complete(outcome)` when
 finished and returns immediately. States are reused across cycles. Call
 `dispatch(goal, on_result)` with the worker's ROS goal, such as
-`NavigateToPose.Goal(pose=target)`, `Dig.Goal(index=routine)`, or
+`NavigateToRegion.Goal(target_pose=target, tolerance=limits)`, `Dig.Goal(index=routine)`, or
 `Dump.Goal(index=routine)`. Map the result string to the state's outcome in
 `on_result`. For example, `TraverseToStart` and `TraverseToCenterBerm` send
-different poses to the same Nav2 action and report distinct mission outcomes.
+different poses to the region server and report distinct mission outcomes.
 `cancel()` cleans up local work. The manager cancels and waits for the
 dispatched child.
 
@@ -106,17 +129,15 @@ To check typed dispatch and the manager handoff, run from the workspace root
 in the ROS 2 Jazzy dev container. Use a separate ROS domain for the mock graph:
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-source install/local_setup.bash
-ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
-  PYTHONPATH="$PWD/src/robot_super_intelligence:$PYTHONPATH" pytest -q \
-  src/robot_super_intelligence/test/test_states.py \
-  src/robot_super_intelligence/test/test_navigation_results.py \
-  src/robot_super_intelligence/test/test_bruno_early_dump.py \
-  src/robot_super_intelligence/test/test_manager.py
+source setup_terminal.sh
+colcon build --symlink-install --packages-up-to robot_super_intelligence
+source setup_terminal.sh
+ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+  colcon test --packages-select robot_super_intelligence --python-testing pytest
+colcon test-result --test-result-base build/robot_super_intelligence --verbose
 ```
 
-These tests use mock child action servers and exercise goal validation,
+Expect zero failures. These tests use mock child action servers and exercise goal validation,
 completion, cancellation, and mux handoff without starting Gazebo or hardware.
 
 Use an `ActionStep` when the state just needs to build an action goal and report
@@ -126,7 +147,9 @@ class-based states under `states/`. To add one, subclass `State`, export it from
 `transitions`. `start()` is abstract: incomplete states cannot be instantiated.
 Require configuration in the constructor rather than accepting missing arguments.
 Traversal states inherit `Traverse`, provide a destination callable, and declare a
-`success_outcome`. If a previously valid destination disappears during a run,
+`success_outcome`. Override the state's `tolerance` to change its arrival
+limits. `Traverse.make_goal()` reads the current destination and copies the
+tolerances into each request. If a previously valid destination disappears during a run,
 they report `FAILED`.
 
 Standalone ROS operations are separate adapters in `operations.py`. They own
@@ -194,14 +217,19 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation
 
 ## Berm entry and exit
 
-`berm_entry_test` uses Nav2 to stage in line with the center of the `Berm`
-marker and facing the wall. In the NASA arena, `BrunoEnterBerm` drives to
-map Y = 0.90 m, stopping 0.15 m short of the berm center for wall clearance.
+`berm_entry_test` and `bruno_one_cycle` stage on the centerline of the
+`Berm` marker at map Y = 2.40 m to leave room to turn outside the keepout.
+In the NASA arena, `BrunoEnterBerm` drives toward the wall to
+map Y = 1.12 m. During an in-place turn the padded footprint's corners
+sweep a radius of 0.949 m. At the closest accepted Y of 1.11 m, this
+leaves about 0.16 m to the wall at Y = 0, assuming no drift during the turn.
 After `BrunoEarlyDump` turns back toward the wall, `BrunoExitBerm` reverses
-to the staging Y from the construction approach (1.50 m).
+to the staging Y of 2.40 m.
 
-Both legs use `/drive_straight` with a 0.01 m Y tolerance. The nominal 0.60 m
-drive has a 0.25 m allowance for staging error. Reaching the 0.85 m travel
+Both legs use `/drive_straight` with a 0.01 m Y tolerance. In the NASA arena
+the nominal 1.28 m entry allows for the staging Y tolerance plus 0.05 m.
+The entry limit is 1.53 m for `berm_entry_test` and 1.83 m for
+`bruno_one_cycle`. Both exit limits are 1.53 m. Reaching the travel
 limit without reaching the target fails the leg. A failed entry prevents
 dumping. Check clearance during the turn as well as the straight drive.
 
@@ -246,7 +274,9 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation
 At the construction approach, `AlignToBerm` sends an absolute `/robot_spin`
 goal using the berm's wall-facing yaw and frame. Bruno turns in place with
 blue toward the wall. A missing heading or failed spin ends the run before
-dumping. The cycle uses the [straight berm drives](#berm-entry-and-exit) to enter at map Y = 0.90 m and reverse to Y = 1.50 m after the sideways dump. A successful dump increments `completed_cycles`.
+dumping. The cycle uses the [straight berm drives](#berm-entry-and-exit) to
+enter at map Y = 1.12 m and reverse to Y = 2.40 m after the sideways dump.
+A successful dump increments `completed_cycles`.
 
 `BrunoTraverseToExcavation` keeps the approach position and rotates the
 navigation goal 180° so orange faces into excavation. In the NASA arena,

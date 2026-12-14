@@ -29,14 +29,14 @@ class BermEntryTestMachine(Machine):
 
     @classmethod
     def from_goal(cls, request, arena_markers=None):
-        approach = berm_approach(arena_markers)
+        approach = berm_approach(arena_markers, TraverseToConstruction.aligned_tolerance.y)
         if approach is None:
             raise ValueError('Berm entry requires valid construction and berm markers')
-        staging, berm, limit = approach
+        staging, berm, entry_limit, exit_limit = approach
         return cls(request.time_limit_sec, states={
-            'TraverseToBermStaging': TraverseToConstruction(lambda: staging),
-            'BrunoEnterBerm': BrunoEnterBerm(staging, limit),
+            'TraverseToBermStaging': TraverseToConstruction(lambda: staging, require_heading=True),
+            'BrunoEnterBerm': BrunoEnterBerm(staging, entry_limit),
             'BrunoEarlyDump': BrunoEarlyDump(lambda: berm),
-            'BrunoExitBerm': BrunoExitBerm(staging, limit),
+            'BrunoExitBerm': BrunoExitBerm(staging, exit_limit),
             'RunEnd': RunEnd(),
         })

@@ -22,7 +22,8 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from ament_index_python.packages import get_package_prefix
 from rclpy.task import Future
-from robot_action_interfaces.action import DriveStraight, EmptyDrums, RaiseArms, Spin
+from robot_action_interfaces.action import DriveStraight, EmptyDrums, NavigateToRegion, RaiseArms, Spin
+from robot_action_interfaces.msg import GoalTolerance
 from robot_control_msgs.msg import RobotState
 from std_msgs.msg import Float64MultiArray
 from std_srvs.srv import SetBool
@@ -95,6 +96,7 @@ def system(request):
     routines = {ManageRobot.Goal.DIG: Routine('dig', Dig),
                 ManageRobot.Goal.DUMP: Routine('dump', Dump),
                 ManageRobot.Goal.NAVIGATE: Routine('navigate_to_pose', NavigateToPose),
+                'region': Routine('navigate_to_region', NavigateToRegion),
                 'spin': Routine('robot_spin', Spin),
                 'drive_straight': Routine('drive_straight', DriveStraight),
                 'raise_arms': Routine('raise_arms', RaiseArms),
@@ -686,7 +688,7 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
     goal = s.send('dig_traverse_dump', routine_index=routine_index)
     assert goal.accepted
     dig, nav, dump = [s.routines[operation] for operation in (
-        ManageRobot.Goal.DIG, ManageRobot.Goal.NAVIGATE, ManageRobot.Goal.DUMP)]
+        ManageRobot.Goal.DIG, 'region', ManageRobot.Goal.DUMP)]
     s.until(lambda: dig.goal is not None)
     assert not nav.requested and not dump.requested
     assert s.manager.run.state == 'Excavate'
@@ -700,11 +702,14 @@ def test_dig_traverse_dump_delegates_in_order_and_finishes(system, marker_shift,
     s.until(lambda: nav.goal is not None)
     assert not dump.requested
     assert s.manager.run.state == 'TraverseToConstruction'
-    assert nav.request.pose.header.frame_id == 'map'
-    assert nav.request.pose.pose.position.x == pytest.approx(5.38 + marker_shift)
-    assert nav.request.pose.pose.position.y == 1.5
-    assert nav.request.pose.pose.orientation.z == pytest.approx(-2**-0.5)
-    assert nav.request.pose.pose.orientation.w == pytest.approx(2**-0.5)
+    assert not s.routines[ManageRobot.Goal.NAVIGATE].requested
+    assert nav.request.tolerance == GoalTolerance(x=0.15, y=0.20, yaw=0.20, require_heading=True)
+    target = nav.request.target_pose
+    assert target.header.frame_id == 'map'
+    assert target.pose.position.x == pytest.approx(5.38 + marker_shift)
+    assert target.pose.position.y == 1.5
+    assert target.pose.orientation.z == pytest.approx(-2**-0.5)
+    assert target.pose.orientation.w == pytest.approx(2**-0.5)
     nav.finish()
     s.until(lambda: dump.goal is not None)
     assert s.manager.run.state == 'DumpMaterial'
@@ -725,7 +730,7 @@ def test_dig_traverse_dump_stops_at_each_stage(system, stage, stop):
     clear(s)
     goal = s.send('dig_traverse_dump')
     routines = [s.routines[operation] for operation in (
-        ManageRobot.Goal.DIG, ManageRobot.Goal.NAVIGATE, ManageRobot.Goal.DUMP)]
+        ManageRobot.Goal.DIG, 'region', ManageRobot.Goal.DUMP)]
     for routine in routines[:stage]:
         s.until(lambda: routine.goal is not None)
         routine.finish()
@@ -770,7 +775,7 @@ def test_dig_traverse_dump_deadline_aborts_and_waits_for_child(system):
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_ABORTED
     assert response.result.outcome == 'TIME_LIMIT_REACHED'
-    assert not s.routines[ManageRobot.Goal.NAVIGATE].requested
+    assert not s.routines['region'].requested
     assert not s.routines[ManageRobot.Goal.DUMP].requested
 
 
@@ -796,7 +801,7 @@ def test_deleted_construction_during_dig_aborts_before_navigation(system):
     response = result(s, goal)
     assert response.status == GoalStatus.STATUS_ABORTED
     assert response.result.outcome == 'FAILED'
-    assert not s.routines[ManageRobot.Goal.NAVIGATE].requested
+    assert not s.routines['region'].requested
     assert not s.routines[ManageRobot.Goal.DUMP].requested
 
 
@@ -880,6 +885,29 @@ def wait_for_dump_command(s, publisher):
     s.until(forwarded)
 
 
+@pytest.mark.parametrize('outcome,expected', [
+    ('NO_VALID_PATH', 'PLANNING_FAILED'),
+    ('NO_VALID_CONTROL', 'PLANNING_FAILED'),
+    ('FAILED_TO_MAKE_PROGRESS', 'POSSIBLY_BEACHED'),
+    ('OUTSIDE_REGION', 'NAVIGATION_IMPOSSIBLE'),
+])
+def test_region_failure_stops_machine_before_berm_entry(system, outcome, expected):
+    s = system
+    clear(s)
+    berm = Marker(ns='Berm', id=6, type=Marker.LINE_STRIP, header=s.construction.header,
+                  pose=s.construction.pose, points=s.construction.points)
+    s.marker_pub.publish(MarkerArray(markers=[berm]))
+    s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
+    goal = s.send('berm_entry_test')
+    region = s.routines['region']
+    s.until(lambda: region.goal is not None)
+    region.finish(success=False, result=NavigateToRegion.Result(outcome=outcome))
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == expected
+    assert not s.routines['drive_straight'].requested
+
+
 @pytest.mark.parametrize('machine', ['early_dump_test', 'berm_entry_test'])
 def test_early_dump_spin_handoff_end_to_end(system, machine):
     s = system
@@ -892,21 +920,23 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
     s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
     spin = s.routines['spin']
     goal = s.send(machine, limit=40.0)
-    navigate = s.routines[ManageRobot.Goal.NAVIGATE]
+    navigate = s.routines['region']
     drive = s.routines['drive_straight']
     s.until(lambda: navigate.goal is not None)
     construction = navigate.goal
     if machine == 'berm_entry_test':
-        staging = navigate.request.pose.pose
+        assert navigate.request.tolerance == GoalTolerance(
+            x=0.15, y=0.20, yaw=0.20, require_heading=True)
+        staging = navigate.request.target_pose.pose
         assert staging.position.x == pytest.approx(5.38)
-        assert staging.position.y == pytest.approx(1.5)
+        assert staging.position.y == pytest.approx(2.40)
         assert staging.orientation.z == pytest.approx(-math.sqrt(0.5))
         navigate.finish()
         s.until(lambda: drive.goal is not None)
         entry = drive.goal
         assert drive.request.target_y_frame == 'map'
-        assert drive.request.target_y == pytest.approx(0.90)
-        assert drive.request.distance == pytest.approx(0.85)
+        assert drive.request.target_y == pytest.approx(1.12)
+        assert drive.request.distance == pytest.approx(1.53)
         drive_pub = s.node.create_publisher(Twist, 'cmd_vel/drive_straight', 10)
         s.until(lambda: drive_pub.get_subscription_count() > 0)
         forward = Twist()
@@ -919,8 +949,10 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
         s.until(drive_forwarded)
         drive.finish()
     else:
+        assert not navigate.request.tolerance.require_heading
         navigate.finish()
         s.until(lambda: navigate.goal is not construction)
+        assert navigate.request.tolerance.require_heading
         navigate.finish()
     raise_arms = s.routines['raise_arms']
     s.until(lambda: raise_arms.goal is not None, timeout=10)
@@ -960,8 +992,8 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
     if machine == 'berm_entry_test':
         s.until(lambda: drive.goal is not entry)
         assert drive.request.target_y_frame == 'map'
-        assert drive.request.target_y == pytest.approx(1.50)
-        assert drive.request.distance == pytest.approx(-0.85)
+        assert drive.request.target_y == pytest.approx(2.40)
+        assert drive.request.distance == pytest.approx(-1.53)
         assert navigate.goal is construction
         drive.finish()
         expected_outcome = 'BERM_EXITED'

@@ -45,17 +45,17 @@ class BrunoOneCycle(Machine):
 
     @classmethod
     def from_goal(cls, request, arena_markers=None):
-        approach = berm_approach(arena_markers)
+        approach = berm_approach(arena_markers, TraverseToConstruction.tolerance.y)
         if approach is None:
             raise ValueError('Missing berm approach')
-        staging, _, limit = approach
+        staging, _, entry_limit, exit_limit = approach
         return cls(request.time_limit_sec, states={
             Excavate: Excavate(request.routine_index),
             TraverseToConstruction: TraverseToConstruction(lambda: staging),
             AlignToBerm: AlignToBerm(arena_markers.berm_goal),
-            BrunoEnterBerm: BrunoEnterBerm(staging, limit),
+            BrunoEnterBerm: BrunoEnterBerm(staging, entry_limit),
             BrunoEarlyDump: BrunoEarlyDump(arena_markers.berm_goal),
-            BrunoExitBerm: BrunoExitBerm(staging, limit),
+            BrunoExitBerm: BrunoExitBerm(staging, exit_limit),
             BrunoTraverseToExcavation: BrunoTraverseToExcavation(arena_markers.excavation_goal),
             RunEnd: RunEnd(),
         })

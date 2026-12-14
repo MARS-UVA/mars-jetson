@@ -117,6 +117,9 @@ def test_stale_pose_cannot_complete_a_goal(server, request_goal):
     ('client_cancel', 'CANCELED'),
     ('lost_tf', 'FRAME_UNAVAILABLE'),
     ('nav2_abort', 'NAVIGATION_FAILED'),
+    ('no_path', 'NO_VALID_PATH'),
+    ('no_control', 'NO_VALID_CONTROL'),
+    ('no_progress', 'FAILED_TO_MAKE_PROGRESS'),
 ])
 def test_navigation_handoff(server, request_goal, case, outcome):
     child = []
@@ -127,11 +130,12 @@ def test_navigation_handoff(server, request_goal, case, outcome):
         await release
         if handle.is_cancel_requested:
             handle.canceled()
-        elif case == 'nav2_abort':
+        elif case in ('nav2_abort', 'no_path', 'no_control', 'no_progress'):
             handle.abort()
         else:
             handle.succeed()
-        return NavigateToPose.Result()
+        code = {'no_path': 208, 'no_control': 106, 'no_progress': 105}.get(case, 0)
+        return NavigateToPose.Result(error_code=code)
 
     nav2 = ActionServer(server, NavigateToPose, 'navigate_to_pose', execute,
                         cancel_callback=lambda _: CancelResponse.ACCEPT)
