@@ -39,8 +39,10 @@ explicit transitions, initial/end states, and successful ending outcomes:
   It finishes successfully with `CONSTRUCTION_REACHED`; its deadline is a failure.
 - [`BrunoOneCycle`](robot_super_intelligence/machines/bruno_one_cycle.py)
   (`machine_name: bruno_one_cycle`) runs EnableBermObstacle → Excavate →
-  TraverseToConstruction → AlignToBerm → DisableBermObstacle → BrunoEnterBerm →
-  BrunoEarlyDump → BrunoExitBerm → RestoreBermObstacle → BrunoTraverseToExcavation → RunEnd.
+  RaiseArmsFully → TraverseToConstruction → AlignToBerm → DisableBermObstacle →
+  BrunoEnterBerm → BrunoEarlyDump → BrunoExitBerm → RestoreBermObstacle →
+  BrunoTraverseToExcavation → RunEnd. `RaiseArmsFully` waits for Bruno's
+  `/raise_arms` action at height `1.0`; a failed raise ends the run before traversal.
 
 - `DigTraverseDumpMachine` (`machine_name: dig_traverse_dump`): Excavate (Dig) →
   TraverseToConstruction → DumpMaterial (Dump) → RunEnd, once. Uses the goal's
@@ -269,19 +271,24 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation
 
 ## Berm entry and exit
 
-`berm_entry_test` and `bruno_one_cycle` stage on the centerline of the
-`Berm` marker at map Y = 2.40 m to leave room to turn outside the keepout.
-In the NASA arena, `BrunoEnterBerm` drives toward the wall to
-map Y = 1.12 m. During an in-place turn the padded footprint's corners
-sweep a radius of 0.949 m. At the closest accepted Y of 1.11 m, this
-leaves about 0.16 m to the wall at Y = 0, assuming no drift during the turn.
+`berm_entry_test` and `bruno_one_cycle` both wait for `RaiseArmsFully`
+to succeed at height 1.0 before navigating to staging. If the lift fails,
+the run ends with the keepout enabled. The staging pose is on the centerline
+of the `Berm` marker at map Y = 2.40 m.
+
+In the NASA arena, `BrunoEnterBerm` drives toward the wall to map Y = 0.90 m.
+With both arms fully raised, the simulated collision meshes sweep a radius
+of about 0.703 m. At the closest accepted Y of 0.89 m, the estimated wall
+gap is about 0.19 m assuming no drift. Nav2 still uses its fixed padded
+footprint for planning. The later raise request in `BrunoEarlyDump` leaves
+already raised arms up.
 After `BrunoEarlyDump` turns back toward the wall, `BrunoExitBerm` reverses
 to the staging Y of 2.40 m.
 
 Both legs use `/drive_straight` with a 0.01 m Y tolerance. In the NASA arena
-the nominal 1.28 m entry allows for the staging Y tolerance plus 0.05 m.
-The entry limit is 1.53 m for `berm_entry_test` and 1.83 m for
-`bruno_one_cycle`. Both exit limits are 1.53 m. Reaching the travel
+the nominal 1.50 m entry allows for the staging Y tolerance plus 0.05 m.
+The entry limit is 1.75 m for `berm_entry_test` and 2.05 m for
+`bruno_one_cycle`. Both exit limits are 1.75 m. Reaching the travel
 limit without reaching the target fails the leg. A failed entry prevents
 dumping. Check clearance during the turn as well as the straight drive.
 
@@ -303,6 +310,7 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
   '{operation: 3, machine_name: berm_entry_test, time_limit_sec: 180.0}' --feedback
 ```
 
+Check that feedback shows `RaiseArmsFully` before `TraverseToBermStaging`.
 In another sourced terminal, check the Y translation at entry and exit.
 In RViz, display `/berm_mask` as a Map with transient local durability.
 The berm should be marked during the approach, clear during entry, dumping
@@ -330,7 +338,7 @@ At the construction approach, `AlignToBerm` sends an absolute `/robot_spin`
 goal using the berm's wall-facing yaw and frame. Bruno turns in place with
 blue toward the wall. A missing heading or failed spin ends the run before
 dumping. The cycle uses the [straight berm drives](#berm-entry-and-exit) to
-enter at map Y = 1.12 m and reverse to Y = 2.40 m after the sideways dump.
+enter at map Y = 0.90 m and reverse to Y = 2.40 m after the sideways dump.
 A successful dump increments `completed_cycles`.
 
 `BrunoTraverseToExcavation` keeps the approach position and rotates the

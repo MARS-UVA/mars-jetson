@@ -1,9 +1,10 @@
-"""Stage at the berm, drive in, dump, and reverse back to staging."""
+"""Raise the arms, stage at the berm, drive in, dump, and reverse to staging."""
 
 from .berm_machine import BermMachine
 from ..outcomes import Outcome
 from ..states import (
-    BrunoEarlyDump, DisableBermObstacle, EnableBermObstacle, RunEnd, TraverseToConstruction,
+    BrunoEarlyDump, DisableBermObstacle, EnableBermObstacle, RaiseArmsFully, RunEnd,
+    TraverseToConstruction,
 )
 from ..states.bruno_berm import BrunoEnterBerm, BrunoExitBerm, berm_approach
 
@@ -12,8 +13,10 @@ class BermEntryTestMachine(BermMachine):
     end_state = 'RunEnd'
     success_outcomes = frozenset({Outcome.BERM_EXITED})
     transitions = {
-        (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED): 'TraverseToBermStaging',
+        (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED): RaiseArmsFully,
         (EnableBermObstacle, Outcome.FAILED): 'RunEnd',
+        (RaiseArmsFully, Outcome.ARMS_FULLY_RAISED): 'TraverseToBermStaging',
+        (RaiseArmsFully, Outcome.FAILED): 'RunEnd',
         ('TraverseToBermStaging', Outcome.CONSTRUCTION_REACHED): DisableBermObstacle,
         (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED): 'BrunoEnterBerm',
         (DisableBermObstacle, Outcome.FAILED): 'RunEnd',
@@ -39,6 +42,7 @@ class BermEntryTestMachine(BermMachine):
             raise ValueError('Berm entry requires valid construction and berm markers')
         staging, berm, entry_limit, exit_limit = approach
         return {
+            RaiseArmsFully: RaiseArmsFully(),
             'TraverseToBermStaging': TraverseToConstruction(lambda: staging, require_heading=True),
             'BrunoEnterBerm': BrunoEnterBerm(staging, entry_limit),
             'BrunoEarlyDump': BrunoEarlyDump(lambda: berm),

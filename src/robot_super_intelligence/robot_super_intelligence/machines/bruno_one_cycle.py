@@ -7,12 +7,12 @@ from ..states.bruno_berm import BrunoEnterBerm, BrunoExitBerm, berm_approach
 from ..outcomes import Outcome
 from ..states import (
     AlignToBerm, BrunoTraverseToExcavation, BrunoEarlyDump, Excavate, RunEnd,
-    DisableBermObstacle, EnableBermObstacle, TraverseToConstruction,
+    DisableBermObstacle, EnableBermObstacle, RaiseArmsFully, TraverseToConstruction,
 )
 
 
 class BrunoOneCycle(BermMachine):
-    state_types = (EnableBermObstacle, Excavate, TraverseToConstruction, AlignToBerm,
+    state_types = (EnableBermObstacle, Excavate, RaiseArmsFully, TraverseToConstruction, AlignToBerm,
                    DisableBermObstacle, BrunoEnterBerm, BrunoEarlyDump, BrunoExitBerm,
                    BrunoTraverseToExcavation, RunEnd)
     end_state = RunEnd
@@ -20,7 +20,9 @@ class BrunoOneCycle(BermMachine):
     transitions = {
         (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED): Excavate,
         (EnableBermObstacle, Outcome.FAILED): RunEnd,
-        (Excavate, Outcome.EXCAVATE_SUCCESS): TraverseToConstruction,
+        (Excavate, Outcome.EXCAVATE_SUCCESS): RaiseArmsFully,
+        (RaiseArmsFully, Outcome.ARMS_FULLY_RAISED): TraverseToConstruction,
+        (RaiseArmsFully, Outcome.FAILED): RunEnd,
         (TraverseToConstruction, Outcome.CONSTRUCTION_REACHED): AlignToBerm,
         (AlignToBerm, Outcome.SPIN_SUCCESS): DisableBermObstacle,
         (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED): BrunoEnterBerm,
@@ -56,6 +58,7 @@ class BrunoOneCycle(BermMachine):
         staging, _, entry_limit, exit_limit = approach
         return {
             Excavate: Excavate(request.routine_index),
+            RaiseArmsFully: RaiseArmsFully(),
             TraverseToConstruction: TraverseToConstruction(lambda: staging),
             AlignToBerm: AlignToBerm(arena_markers.berm_goal),
             BrunoEnterBerm: BrunoEnterBerm(staging, entry_limit),

@@ -929,6 +929,29 @@ def wait_for_dump_command(s, publisher):
     s.until(forwarded)
 
 
+def finish_full_raise(s, *, success=True):
+    arms = s.routines['raise_arms']
+    s.until(lambda: arms.goal is not None)
+    assert arms.request == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, height=1.0)
+    assert s.berm_requests == [True]
+    assert not s.routines['region'].requested
+    arms.finish(success=success)
+    return arms.goal
+
+
+def test_berm_entry_requires_full_raise_before_staging(berm_system):
+    s = berm_system
+    clear(s)
+    goal = s.send('berm_entry_test')
+    finish_full_raise(s, success=False)
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_ABORTED
+    assert response.result.outcome == 'FAILED'
+    assert s.berm_requests == [True]
+    assert not s.routines['region'].requested
+    assert not s.routines['drive_straight'].requested
+
+
 @pytest.mark.parametrize('outcome,expected', [
     ('NO_VALID_PATH', 'PLANNING_FAILED'),
     ('NO_VALID_CONTROL', 'PLANNING_FAILED'),
@@ -939,6 +962,7 @@ def test_region_failure_stops_machine_before_berm_entry(berm_system, outcome, ex
     s = berm_system
     clear(s)
     goal = s.send('berm_entry_test')
+    finish_full_raise(s)
     region = s.routines['region']
     s.until(lambda: region.goal is not None)
     region.finish(success=False, result=NavigateToRegion.Result(outcome=outcome))
@@ -958,6 +982,7 @@ def test_interrupted_berm_entry_restores_obstacle(berm_system, stop):
     if stop == 'cancel_pending':
         s.pause_call = 2
     goal = s.send('berm_entry_test')
+    initial_raise = finish_full_raise(s)
     region, drive = s.routines['region'], s.routines['drive_straight']
     s.until(lambda: region.goal is not None)
     region.finish()
@@ -977,7 +1002,7 @@ def test_interrupted_berm_entry_restores_obstacle(berm_system, stop):
     assert response.result.outcome == ('CANCELED' if stop.startswith('cancel') else 'FAILED')
     assert drive.requested == (stop in ('cancel', 'failure'))
     assert s.berm_requests == [True, False, True]
-    assert not s.routines['raise_arms'].requested
+    assert s.routines['raise_arms'].goal is initial_raise
 
 
 @pytest.mark.parametrize('machine,restore', [
@@ -995,6 +1020,7 @@ def test_early_dump_spin_handoff_end_to_end(berm_system, machine, restore):
     drum_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/empty_drums', 10)
     spin = s.routines['spin']
     goal = s.send(machine, limit=40.0)
+    initial_raise = finish_full_raise(s) if machine == 'berm_entry_test' else None
     navigate = s.routines['region']
     drive = s.routines['drive_straight']
     s.until(lambda: navigate.goal is not None)
@@ -1012,8 +1038,8 @@ def test_early_dump_spin_handoff_end_to_end(berm_system, machine, restore):
         entry = drive.goal
         assert s.berm_requests == [True, False]
         assert drive.request.target_y_frame == 'map'
-        assert drive.request.target_y == pytest.approx(1.12)
-        assert drive.request.distance == pytest.approx(1.53)
+        assert drive.request.target_y == pytest.approx(0.90)
+        assert drive.request.distance == pytest.approx(1.75)
         drive_pub = s.node.create_publisher(Twist, 'cmd_vel/drive_straight', 10)
         s.until(lambda: drive_pub.get_subscription_count() > 0)
         forward = Twist()
@@ -1033,7 +1059,7 @@ def test_early_dump_spin_handoff_end_to_end(berm_system, machine, restore):
         assert navigate.request.tolerance.require_heading
         navigate.finish()
     raise_arms = s.routines['raise_arms']
-    s.until(lambda: raise_arms.goal is not None, timeout=10)
+    s.until(lambda: raise_arms.goal is not initial_raise, timeout=10)
     assert spin.goal is None
     assert raise_arms.request.height == 0.4
     s.until(lambda: arm_pub.get_subscription_count() > 0)
@@ -1071,7 +1097,7 @@ def test_early_dump_spin_handoff_end_to_end(berm_system, machine, restore):
         s.until(lambda: drive.goal is not entry)
         assert drive.request.target_y_frame == 'map'
         assert drive.request.target_y == pytest.approx(2.40)
-        assert drive.request.distance == pytest.approx(-1.53)
+        assert drive.request.distance == pytest.approx(-1.75)
         assert navigate.goal is construction
         assert s.berm_requests == [True, False]
         drive.finish()

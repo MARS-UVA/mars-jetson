@@ -11,9 +11,7 @@ from .action_step import ActionStep
 
 # Distances in meters from the NASA arena wall at Y = 0.
 STAGING_Y = 2.40
-# Padded corner radius hypot(0.86, 0.40) + 16 cm wall gap + 1 cm stop tolerance.
-# ENTRY_Y = 1.12
-# Padded corner 4 cm wall gap.
+# Both entry machines fully raise the arms before staging for this turn.
 ENTRY_Y = 0.90
 EXIT_MARGIN = 0.25
 

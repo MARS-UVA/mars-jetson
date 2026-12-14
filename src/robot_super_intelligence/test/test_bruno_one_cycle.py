@@ -13,7 +13,8 @@ from robot_action_interfaces.msg import GoalTolerance
 from robot_super_intelligence.machines import BrunoOneCycle, MACHINES
 from robot_super_intelligence.outcomes import Outcome
 from robot_super_intelligence.states import (
-    AlignToBerm, BrunoTraverseToExcavation, DisableBermObstacle, EnableBermObstacle, RunEnd,
+    AlignToBerm, BrunoTraverseToExcavation, DisableBermObstacle, EnableBermObstacle,
+    RaiseArmsFully, RunEnd,
 )
 
 
@@ -58,6 +59,11 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     dig, on_result = dispatch.call_args.args
     assert dig == Dig.Goal(index=0)
     on_result('SUCCESS')
+    assert machine.state_name == 'RaiseArmsFully'
+    machine.state.start(dispatch, machine.advance)
+    arms, on_result = dispatch.call_args.args
+    assert arms == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, height=1.0)
+    on_result('SUCCESS')
     assert machine.state_name == 'TraverseToConstruction'
     machine.state.start(dispatch, machine.advance)
     staging, on_result = dispatch.call_args.args
@@ -87,9 +93,10 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     machine.state.start(dispatch, machine.advance)
     entry, complete = dispatch.call_args.args
     assert isinstance(entry, DriveStraight.Goal)
-    assert entry.target_y == 1.12 and math.isclose(entry.distance, 1.83)
-    # Even at the wall-side edge of DriveStraight's stopping tolerance.
-    assert entry.target_y - 0.01 - math.hypot(0.86, 0.40) >= 0.16
+    assert entry.target_y == 0.90 and math.isclose(entry.distance, 2.05)
+    # Fully raised URDF collision envelope, rounded outward to the nearest mm.
+    raised_radius = math.hypot(0.607, 0.356)
+    assert entry.target_y - 0.01 - raised_radius >= 0.16
     complete('SUCCESS')
     assert machine.state_name == 'BrunoEarlyDump'
     machine.state.start(dispatch, machine.advance)
@@ -104,7 +111,7 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     machine.state.start(dispatch, machine.advance)
     exit_goal, complete = dispatch.call_args.args
     assert isinstance(exit_goal, DriveStraight.Goal)
-    assert exit_goal.target_y == 2.40 and math.isclose(exit_goal.distance, -1.53)
+    assert exit_goal.target_y == 2.40 and math.isclose(exit_goal.distance, -1.75)
     complete('SUCCESS')
     assert machine.current == 'RestoreBermObstacle'
     assert machine.state is machine.states[EnableBermObstacle]
@@ -143,6 +150,7 @@ def test_failed_or_missing_alignment_ends_before_dump():
             ManageRobot.Goal(time_limit_sec=120.0), markers, berm_obstacle_client=Mock())
         machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
         machine.advance(Outcome.EXCAVATE_SUCCESS)
+        machine.advance(Outcome.ARMS_FULLY_RAISED)
         machine.advance(Outcome.CONSTRUCTION_REACHED)
         if missing:
             markers.berm_goal.return_value = None
@@ -156,6 +164,21 @@ def test_failed_or_missing_alignment_ends_before_dump():
         assert machine.current is RunEnd
         assert machine.result is Outcome.FAILED
         assert machine.completed_cycles == 0
+
+
+def test_failed_arm_raise_ends_before_construction_traversal():
+    machine = BrunoOneCycle.from_goal(
+        ManageRobot.Goal(time_limit_sec=120.0), arena(), berm_obstacle_client=Mock())
+    machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
+    machine.advance(Outcome.EXCAVATE_SUCCESS)
+    assert machine.state is machine.states[RaiseArmsFully]
+    dispatch = Mock()
+    machine.state.start(dispatch, machine.advance)
+    _, complete = dispatch.call_args.args
+    complete('CHILD_FAILED')
+    assert machine.current is RunEnd
+    assert machine.result is Outcome.FAILED
+    assert dispatch.call_count == 1
 
 
 def test_orange_heading_follows_rotated_marker_and_handles_lost_goal():

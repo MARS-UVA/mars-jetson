@@ -6,12 +6,12 @@ from unittest.mock import Mock
 import pytest
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
-from robot_action_interfaces.action import NavigateToRegion
+from robot_action_interfaces.action import NavigateToRegion, RaiseArms
 from robot_action_interfaces.msg import GoalTolerance
 from robot_super_intelligence.states.state import State
 from robot_super_intelligence.states import (
     Traverse, TraverseToConstruction, TraverseToExcavation, Excavate, DumpMaterial,
-    TraverseToStart, TraverseToCenterBerm, IsBeached,
+    TraverseToStart, TraverseToCenterBerm, IsBeached, RaiseArmsFully,
 )
 from robot_super_intelligence.machines import RunStartMachine
 from robot_super_intelligence.outcomes import Outcome
@@ -113,6 +113,20 @@ def test_destination_lost_after_acceptance_is_a_runtime_failure():
     TraverseToConstruction(lambda: None).start(dispatch, complete)
     dispatch.assert_not_called()
     complete.assert_called_once_with(Outcome.FAILED)
+
+
+@pytest.mark.parametrize('result, expected', [
+    ('SUCCESS', Outcome.ARMS_FULLY_RAISED),
+    ('CHILD_FAILED', Outcome.FAILED),
+])
+def test_raise_arms_fully_dispatches_and_maps_result(result, expected):
+    dispatch, complete = Mock(), Mock()
+    RaiseArmsFully().start(dispatch, complete)
+    goal, callback = dispatch.call_args.args
+    assert goal == RaiseArms.Goal(index=RaiseArms.Goal.BRUNO_INDEX, height=1.0)
+    complete.assert_not_called()
+    callback(result)
+    complete.assert_called_once_with(expected)
 
 
 def test_run_start_validates_and_constructs_configured_states():
