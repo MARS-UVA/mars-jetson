@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish the berm as a Nav2 keepout until a caller explicitly disables it."""
 
+from array import array
 import math
 
 import rclpy
@@ -21,6 +22,7 @@ class BermDanger(Node):
         super().__init__('berm_danger')
         self.berm_on = True
         self.bounds = None
+        self.map_geometry = None
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.mask_publisher = self.create_publisher(OccupancyGrid, MASK_TOPIC, latched)
@@ -32,7 +34,22 @@ class BermDanger(Node):
             type=0, filter_mask_topic=MASK_TOPIC, base=0.0, multiplier=1.0))
 
         self.create_subscription(MarkerArray, '/arena/markers', self.on_markers, 1)
+        self.create_subscription(OccupancyGrid, '/rtabmap/map', self.on_map, latched)
         self.create_service(SetBool, 'SetBermObstacle', self.set_berm_obstacle)
+
+    def on_map(self, msg):
+        # Follow the same axis-aligned grid as the global costmap's static layer.
+        info = msg.info
+        origin = info.origin.position
+        if (msg.header.frame_id != 'map' or not info.width or not info.height
+                or info.resolution <= 0
+                or not all(math.isfinite(v) for v in (origin.x, origin.y, info.resolution))):
+            return
+        geometry = (origin.x, origin.y, info.resolution, info.width, info.height)
+        if geometry != self.map_geometry:
+            self.map_geometry = geometry
+            if self.bounds is not None:
+                self.mask_publisher.publish(self.make_mask())
 
     def on_markers(self, msg):
         for marker in msg.markers:
@@ -67,19 +84,37 @@ class BermDanger(Node):
         return response
 
     def make_mask(self):
-        # Mask covers just the berm's bounding box; cells outside it are untouched.
         min_x, min_y, max_x, max_y = self.bounds
+        if self.map_geometry is None:
+            # The local costmap can start before RTAB-Map publishes its first map.
+            x, y, resolution = min_x, min_y, RESOLUTION
+            width = math.ceil((max_x - min_x) / resolution)
+            height = math.ceil((max_y - min_y) / resolution)
+        else:
+            # Jazzy's keepout filter refreshes from costmap cell (0, 0) up to
+            # the mask dimensions. A cropped mask can leave stale lethal cells.
+            x, y, resolution, width, height = self.map_geometry
         grid = OccupancyGrid()
         grid.header.frame_id = 'map'
         grid.header.stamp = self.get_clock().now().to_msg()
-        grid.info.resolution = RESOLUTION
-        grid.info.width = math.ceil((max_x - min_x) / RESOLUTION)
-        grid.info.height = math.ceil((max_y - min_y) / RESOLUTION)
-        grid.info.origin.position.x = min_x
-        grid.info.origin.position.y = min_y
+        grid.info.resolution = resolution
+        grid.info.width = width
+        grid.info.height = height
+        grid.info.origin.position.x = x
+        grid.info.origin.position.y = y
         grid.info.origin.orientation.w = 1.0
-        # 100 = lethal keepout, 0 = free.
-        grid.data = [100 if self.berm_on else 0] * (grid.info.width * grid.info.height)
+
+        def edge(value, origin, size):
+            # Select grid cells by center, clipped to the current map.
+            return max(0, min(size, math.ceil((value - origin) / resolution - 0.5)))
+
+        left, right = edge(min_x, x, width), edge(max_x, x, width)
+        bottom, top = edge(min_y, y, height), edge(max_y, y, height)
+        # Nav2 ignores -1. Filling the background with 0 would clear unknown space.
+        grid.data = array('b', [-1]) * (width * height)
+        row = array('b', [100 if self.berm_on else 0]) * (right - left)
+        for j in range(bottom, top):
+            grid.data[j * width + left:j * width + right] = row
         return grid
 
 

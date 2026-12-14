@@ -182,6 +182,13 @@ in `map` on `/arena/markers` (`visualization_msgs/msg/MarkerArray`). It publishe
 (`nav_msgs/msg/OccupancyGrid`) with transient local durability so both Nav2
 costmaps can pick up the latest mask when they start.
 
+The mask initially covers just the berm. Once `/rtabmap/map`
+(`nav_msgs/msg/OccupancyGrid`, transient local) arrives, the mask matches
+the global map's dimensions, origin and resolution. This lets Nav2 refresh
+the berm when the service changes it, even if the robot is stationary and
+no further map arrives. Mask cells outside the berm are `-1` so Nav2 ignores
+them. A map resize or origin change preserves the requested obstacle state.
+
 Use `/SetBermObstacle` (`std_srvs/srv/SetBool`) in place of the old toggle
 service. Repeating a request leaves the obstacle in the requested state.
 Before the first valid outline, the service returns `success: false`.
@@ -199,7 +206,7 @@ ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: false}'
 ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: true}'
 ```
 
-Expect the mask cells to change from 100 to 0 and back to 100. The local
+Expect the berm cells to change from 100 to 0 and back to 100. The local
 costmap shows the same change when its rolling window covers the berm.
 The arena outline stays visible in both states.
 

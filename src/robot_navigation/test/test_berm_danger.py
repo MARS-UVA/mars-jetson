@@ -24,7 +24,7 @@ LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 def node():
     rclpy.init(args=['--ros-args', '-r', f'__ns:=/berm_test_{uuid4().hex}',
                      '-r', '/arena/markers:=markers', '-r', '/berm_mask:=mask',
-                     '-r', '/berm_filter_info:=info'])
+                     '-r', '/berm_filter_info:=info', '-r', '/rtabmap/map:=map'])
     server = BermDanger()
     try:
         yield server
@@ -90,3 +90,51 @@ def test_repeated_requests_and_marker_refresh_preserve_state(node):
         assert set_obstacle(node, enabled).success
         node.on_markers(outline())
         assert set(read_mask(node).data) == {100 if enabled else 0}
+
+
+def test_static_map_covers_berm_on_every_service_change(node):
+    # Publish the map once. The mask must reach the berm from cell (0, 0)
+    # even when the static layer never receives another update.
+    pub = node.create_publisher(OccupancyGrid, 'map', LATCHED)
+    msg = OccupancyGrid()
+    msg.header.frame_id = 'map'
+    msg.info.origin.position.x = -1.0
+    msg.info.origin.position.y = -0.5
+    msg.info.resolution = 0.25
+    msg.info.width, msg.info.height = 32, 24
+    msg.data = [0] * (32 * 24)
+    pub.publish(msg)
+    until(node, lambda: node.map_geometry is not None)
+    node.on_markers(outline())
+    for enabled in (True, False, True):
+        assert set_obstacle(node, enabled).success
+        grid = read_mask(node)
+        assert grid.info == msg.info
+        assert len(grid.data) == 32 * 24
+        assert grid.data[4 * 32 + 20] == (100 if enabled else 0)
+        assert grid.data[7 * 32 + 27] == (100 if enabled else 0)
+        assert grid.data.count(-1) == 32 * 24 - 8 * 4
+
+
+def test_map_resize_and_shift_preserve_disabled_state(node):
+    node.on_markers(outline())
+    assert set_obstacle(node, False).success
+    msg = OccupancyGrid()
+    msg.header.frame_id = 'map'
+    msg.info.resolution = 0.5
+    msg.info.width, msg.info.height = 4, 4
+    msg.info.origin.position.x = 5.0
+    node.on_map(msg)
+    # Half of the berm is outside this partial map.
+    grid = read_mask(node)
+    assert grid.data.count(0) == 4
+    assert grid.data[4] == 0
+    assert grid.data[7] == -1
+    msg.info.width = 16
+    msg.info.origin.position.x = 0.0
+    node.on_map(msg)
+    grid = read_mask(node)
+    assert grid.info == msg.info
+    assert grid.data.count(0) == 8
+    assert grid.data[16 + 8] == 0
+    assert 100 not in grid.data
