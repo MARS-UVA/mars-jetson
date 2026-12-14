@@ -1,6 +1,7 @@
 # The default RPP controller uses the rotation shim for heading alignment.
 controller_server:
   ros__parameters:
+    controller_frequency: 30.0
     FollowPath:
       plugin: nav2_rotation_shim_controller::RotationShimController
       primary_controller: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
@@ -11,9 +12,10 @@ controller_server:
       # Smac provides orientations for both forward and reverse segments.
       use_path_orientations: true
 
-      # Default 0.5. Match MPPI vx_max and the velocity smoother cap so the
-      # completion times compare like for like.
-      desired_linear_vel: 0.60
+      # Match the smoother's reverse limit and track bends with a closer target.
+      desired_linear_vel: 0.40
+      use_velocity_scaled_lookahead_dist: false
+      lookahead_dist: 0.25
       # Default 0.1. Match MPPI and the local costmap; RTAB-Map's TF lags
       # more than that in simulation.
       transform_tolerance: 0.2

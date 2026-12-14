@@ -199,6 +199,7 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
     # The behavior tree calls FollowPath by name, so the name must not change.
     assert server['controller_plugins'] == ['FollowPath']
     assert server['FollowPath']['plugin'] == plugin
+    assert server['controller_frequency'] == (30.0 if plugin == PLUGINS['rpp'] else 20.0)
     assert server['goal_checker']['xy_goal_tolerance'] == 0.20
     assert server['progress_checker']['movement_time_allowance'] == 20.0
     assert server['use_sim_time'] is True
@@ -211,6 +212,10 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
         assert server['FollowPath']['allow_reversing'] is True
         assert server['FollowPath']['use_rotate_to_heading'] is False
         follow = server['FollowPath']
+        assert follow['desired_linear_vel'] == 0.40
+        assert follow['use_velocity_scaled_lookahead_dist'] is False
+        assert follow['lookahead_dist'] == 0.25
+        assert follow['use_collision_detection'] is True
         assert follow['primary_controller'] == (
             'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController')
         assert follow['rotate_to_goal_heading'] is True

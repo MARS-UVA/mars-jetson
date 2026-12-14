@@ -59,7 +59,11 @@ Launch arguments:
   to this package's installed `config` directory.
 - `controller` selects `rpp` (default), `mppi` or `pnt`.
   The default uses the rotation shim for path entry and final alignment.
-  RPP tracks forward and reverse segments. `pnt` rotates in
+  RPP tracks forward and reverse segments at up to 0.40 m/s. It uses a
+  fixed 0.25 m lookahead to follow bends more closely. This distance also
+  limits how far RPP projects the commanded arc for collision checks.
+  The lookahead does not guarantee a maximum lateral error.
+  `pnt` rotates in
   place to face each path corner and then drives straight to it, so it never
   curves through a turn; it also turns to the goal heading and backs up the
   planner's reverse segments. The plugin is always named
@@ -101,7 +105,8 @@ allows it. Changes to soft inflation costs alone won't switch routes.
 A changed goal, a blocked path or a validation timeout triggers planning.
 If controller recovery clears the local costmap, the tree computes a fresh
 path before retrying the controller. This also applies to goals forwarded
-by `/navigate_to_region`. RPP still checks for local collisions at 20 Hz.
+by `/navigate_to_region`. RPP computes commands and checks for local collisions
+at 30 Hz. The shared velocity smoother publishes at 20 Hz.
 If the obstacle only appears on the local costmap, the global planner may
 choose the same route again.
 
@@ -269,3 +274,14 @@ Short turns may finish before reaching that speed.
 RPP follows curved paths through corners. To check reverse tracking, place
 a goal directly behind the rover in open space with the same heading. Expect
 the rover to back up when Smac plans a reverse segment.
+
+To check RPP speed in Gazebo, monitor the smoothed navigation commands
+in a second terminal during a long, clear straight segment in each direction.
+
+```bash
+source setup_terminal.sh
+ros2 topic echo /cmd_vel/navigation --field linear.x
+```
+
+Expect up to 0.40 m/s forward and −0.40 m/s in reverse. RPP can slow down
+near obstacles, on bends and when approaching the goal.
