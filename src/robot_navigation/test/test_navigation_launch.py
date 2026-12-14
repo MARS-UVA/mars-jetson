@@ -125,6 +125,11 @@ def test_split_parameters_and_command_path(
     assert global_map['use_sim_time'] is (sim_time == 'true')
     assert local['global_frame'] == 'odom'
     assert global_map['global_frame'] == 'map'
+    for costmap, source in ((global_map, 'static_layer'), (local, 'voxel_layer')):
+        assert costmap['plugins'] == [source, 'keepout_filter', 'inflation_layer']
+        assert 'keepout_filter' not in costmap.get('filters', [])
+        assert costmap['keepout_filter']['plugin'] == 'nav2_costmap_2d::KeepoutFilter'
+        assert costmap['inflation_layer']['inflation_radius'] == 1.0
     assert global_map['inflation_layer']['cost_scaling_factor'] == 2.0
     assert local['inflation_layer']['cost_scaling_factor'] == 9.5
     assert global_map['static_layer']['map_topic'] == '/rtabmap/map'

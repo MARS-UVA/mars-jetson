@@ -48,8 +48,8 @@ local_costmap:
       publish_frequency: 2.0
       footprint: "[[0.83, 0.37], [-0.83, 0.37], [-0.83, -0.37], [0.83, -0.37]]"
       footprint_padding: 0.03
-      plugins: [voxel_layer, inflation_layer]
-      filters: [keepout_filter]
+      # Include the berm in the same inflation pass as sensor obstacles.
+      plugins: [voxel_layer, keepout_filter, inflation_layer]
       voxel_layer:
         plugin: nav2_costmap_2d::VoxelLayer
         enabled: true

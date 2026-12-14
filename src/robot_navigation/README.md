@@ -227,6 +227,13 @@ Before the first valid outline, the service returns `success: false`.
 Afterwards, success confirms the mask state. Each costmap applies it on
 its own update cycle. Disabling the mask leaves sensor obstacles intact.
 
+Both costmaps load `KeepoutFilter` in the `plugins` list immediately before
+`InflationLayer`. Nav2 runs the separate `filters` list after inflation,
+which would leave the berm without clearance costs. The enabled berm uses
+the same 1.0 m inflation radius as other obstacles. The global costmap's
+scaling factor is 2.0 and the local costmap's is 9.5. The mask itself
+contains only the berm outline and its interior.
+
 For a stationary Gazebo check, run `./gazebo_nav_deploy.sh`. In RViz, add a
 Map display for `/berm_mask` with transient local durability. The rectangle
 starts occupied. Run the following in another Jazzy container terminal,
@@ -238,9 +245,11 @@ ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: false}'
 ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: true}'
 ```
 
-Expect the berm cells to change from 100 to 0 and back to 100. The local
-costmap shows the same change when its rolling window covers the berm.
-The arena outline stays visible in both states.
+Expect the berm cells in `/berm_mask` to change from 100 to 0 and back to 100.
+In `/global_costmap/costmap` and `/local_costmap/costmap`, check that the
+costs around the berm disappear and return with it. The local map must
+cover the berm for this check. Obstacles detected in the same area retain
+their own costs, and the arena outline stays visible in both states.
 
 ## Test final heading alignment
 
