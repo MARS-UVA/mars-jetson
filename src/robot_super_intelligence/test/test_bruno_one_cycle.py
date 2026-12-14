@@ -12,7 +12,9 @@ from robot_action_interfaces.msg import GoalTolerance
 
 from robot_super_intelligence.machines import BrunoOneCycle, MACHINES
 from robot_super_intelligence.outcomes import Outcome
-from robot_super_intelligence.states import AlignToBerm, BrunoTraverseToExcavation, RunEnd
+from robot_super_intelligence.states import (
+    AlignToBerm, BrunoTraverseToExcavation, DisableBermObstacle, EnableBermObstacle, RunEnd,
+)
 
 
 def pose(yaw=0.0):
@@ -47,8 +49,10 @@ def test_registered_under_new_name_and_requires_all_three_markers():
 def test_align_before_dump_then_return_orange_end_toward_excavation():
     markers = arena()
     request = ManageRobot.Goal(routine_index=0, time_limit_sec=120.0)
-    machine = BrunoOneCycle.from_goal(request, markers)
+    machine = BrunoOneCycle.from_goal(request, markers, berm_obstacle_client=Mock())
     dispatch = Mock()
+    assert machine.current is EnableBermObstacle
+    machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
     assert machine.state_name == 'Excavate'
     machine.state.start(dispatch, machine.advance)
     dig, on_result = dispatch.call_args.args
@@ -76,6 +80,9 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     assert machine.current is AlignToBerm
     assert machine.completed_cycles == 0
     on_result('SUCCESS')
+    assert machine.current is DisableBermObstacle
+    assert machine.restore_berm
+    machine.advance(Outcome.BERM_OBSTACLE_DISABLED)
     assert machine.state_name == 'BrunoEnterBerm'
     machine.state.start(dispatch, machine.advance)
     entry, complete = dispatch.call_args.args
@@ -99,6 +106,11 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
     assert isinstance(exit_goal, DriveStraight.Goal)
     assert exit_goal.target_y == 2.40 and math.isclose(exit_goal.distance, -1.53)
     complete('SUCCESS')
+    assert machine.current == 'RestoreBermObstacle'
+    assert machine.state is machine.states[EnableBermObstacle]
+    assert machine.restore_berm
+    machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
+    assert not machine.restore_berm
     assert machine.current is BrunoTraverseToExcavation
     assert machine.result is None
     assert machine.completed_cycles == 1
@@ -127,7 +139,9 @@ def test_align_before_dump_then_return_orange_end_toward_excavation():
 def test_failed_or_missing_alignment_ends_before_dump():
     for missing in (True, False):
         markers = arena()
-        machine = BrunoOneCycle.from_goal(ManageRobot.Goal(time_limit_sec=120.0), markers)
+        machine = BrunoOneCycle.from_goal(
+            ManageRobot.Goal(time_limit_sec=120.0), markers, berm_obstacle_client=Mock())
+        machine.advance(Outcome.BERM_OBSTACLE_ENABLED)
         machine.advance(Outcome.EXCAVATE_SUCCESS)
         machine.advance(Outcome.CONSTRUCTION_REACHED)
         if missing:
@@ -159,7 +173,8 @@ def test_orange_heading_follows_rotated_marker_and_handles_lost_goal():
 
 
 def test_transitions_cover_all_declared_outcomes():
-    machine = BrunoOneCycle.from_goal(ManageRobot.Goal(time_limit_sec=120.0), arena())
+    machine = BrunoOneCycle.from_goal(
+        ManageRobot.Goal(time_limit_sec=120.0), arena(), berm_obstacle_client=Mock())
     for name, state in machine.states.items():
         if name != machine.end_state:
             for outcome in state.outcomes:

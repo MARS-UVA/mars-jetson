@@ -22,7 +22,9 @@ from .operations import (
 )
 from .machine_runner import MachineRunner
 from .machines import MACHINES
+from .machines.berm_machine import BermMachine
 from .outcomes import Outcome
+from .states import EnableBermObstacle
 
 
 @dataclass
@@ -180,8 +182,12 @@ class StateManager(Node):
         else:
             try:
                 self.control.publish_mode(RobotState.FULL_AUTO)
-                machine = self.machines[run.goal.request.machine_name].from_goal(
-                    run.goal.request, arena_markers=self.arena_markers)
+                machine_type = self.machines[run.goal.request.machine_name]
+                options = {}
+                if issubclass(machine_type, BermMachine):
+                    options['berm_obstacle_client'] = self.berm_obstacle_client
+                machine = machine_type.from_goal(
+                    run.goal.request, arena_markers=self.arena_markers, **options)
                 run.runner = MachineRunner(
                     self, machine,
                     partial(self.dispatch, run),
@@ -222,6 +228,35 @@ class StateManager(Node):
             self.destroy_timer(run.deadline)
             run.deadline = None
         self.control.lock_outputs()
+        machine = run.runner.machine if run.runner is not None else None
+        if isinstance(machine, BermMachine) and machine.restore_berm:
+            self.restore_berm(run)
+        else:
+            self.restore_control(run)
+
+    def restore_berm(self, run):
+        # Cancellation bypasses normal transitions. Keep outputs locked while
+        # restoring the mask, but bound cleanup even if simulation is paused.
+        restore = EnableBermObstacle(self.berm_obstacle_client)
+
+        def completed(outcome):
+            nonlocal timer
+            if timer is None:
+                return
+            self.destroy_timer(timer)
+            timer = None
+            if outcome is not Outcome.BERM_OBSTACLE_ENABLED:
+                restore.cancel()
+                self.get_logger().error('Could not confirm berm obstacle restoration')
+                if (run.reason or run.outcome) in run.runner.machine.success_outcomes:
+                    run.reason = Outcome.FAILED.value
+            self.restore_control(run)
+
+        timer = self.create_timer(
+            2.0, lambda: completed(Outcome.FAILED), clock=self.control.steady_clock)
+        restore.start(None, completed)
+
+    def restore_control(self, run):
         if self.control.estopped:
             self.finish_run(run, None)
         else:

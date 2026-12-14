@@ -17,6 +17,7 @@ from autonomy_msgs.action import Dig, Dump, ManageRobot
 from geometry_msgs.msg import Point, PoseStamped, Twist, Vector3
 from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -212,17 +213,35 @@ def result(s, goal):
     return future.result()
 
 
-def test_berm_states_use_one_manager_service_client(system):
-    requests = []
+@pytest.fixture
+def berm_system(system):
+    s = system
+    s.berm_requests = []
+    s.reject_call = None
+    s.pause_call = None
+    s.resume = Future(executor=s.executor)
 
-    def set_berm(request, response):
-        requests.append(request.data)
-        response.success = True
+    async def set_berm(request, response):
+        s.berm_requests.append(request.data)
+        call = len(s.berm_requests)
+        if call == s.pause_call:
+            await s.resume
+        response.success = call != s.reject_call
         return response
 
-    system.node.create_service(SetBool, 'SetBermObstacle', set_berm)
+    s.node.create_service(SetBool, 'SetBermObstacle', set_berm,
+                          callback_group=MutuallyExclusiveCallbackGroup())
+    s.until(s.manager.berm_obstacle_client.service_is_ready)
+    berm = Marker(ns='Berm', id=6, type=Marker.LINE_STRIP, header=s.construction.header,
+                  pose=s.construction.pose, points=s.construction.points)
+    s.marker_pub.publish(MarkerArray(markers=[berm]))
+    s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
+    return s
+
+
+def test_berm_states_use_one_manager_service_client(berm_system):
+    system = berm_system
     client = system.manager.berm_obstacle_client
-    system.until(client.service_is_ready)
     for state_type, expected in (
         (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED),
         (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED),
@@ -231,7 +250,7 @@ def test_berm_states_use_one_manager_service_client(system):
         state_type(client).start(None, outcomes.append)
         system.until(lambda: outcomes)
         assert outcomes == [expected]
-    assert requests == [False, True]
+    assert system.berm_requests == [False, True]
     assert not any(r.requested for r in system.routines.values())
 
 
@@ -916,13 +935,9 @@ def wait_for_dump_command(s, publisher):
     ('FAILED_TO_MAKE_PROGRESS', 'POSSIBLY_BEACHED'),
     ('OUTSIDE_REGION', 'NAVIGATION_IMPOSSIBLE'),
 ])
-def test_region_failure_stops_machine_before_berm_entry(system, outcome, expected):
-    s = system
+def test_region_failure_stops_machine_before_berm_entry(berm_system, outcome, expected):
+    s = berm_system
     clear(s)
-    berm = Marker(ns='Berm', id=6, type=Marker.LINE_STRIP, header=s.construction.header,
-                  pose=s.construction.pose, points=s.construction.points)
-    s.marker_pub.publish(MarkerArray(markers=[berm]))
-    s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
     goal = s.send('berm_entry_test')
     region = s.routines['region']
     s.until(lambda: region.goal is not None)
@@ -931,24 +946,60 @@ def test_region_failure_stops_machine_before_berm_entry(system, outcome, expecte
     assert response.status == GoalStatus.STATUS_ABORTED
     assert response.result.outcome == expected
     assert not s.routines['drive_straight'].requested
+    assert s.berm_requests == [True]
 
 
-@pytest.mark.parametrize('machine', ['early_dump_test', 'berm_entry_test'])
-def test_early_dump_spin_handoff_end_to_end(system, machine):
-    s = system
+@pytest.mark.parametrize('stop', ['disable_rejected', 'cancel_pending', 'cancel', 'failure'])
+def test_interrupted_berm_entry_restores_obstacle(berm_system, stop):
+    s = berm_system
     clear(s)
+    if stop == 'disable_rejected':
+        s.reject_call = 2
+    if stop == 'cancel_pending':
+        s.pause_call = 2
+    goal = s.send('berm_entry_test')
+    region, drive = s.routines['region'], s.routines['drive_straight']
+    s.until(lambda: region.goal is not None)
+    region.finish()
+    s.until(lambda: s.berm_requests == [True, False])
+    if stop == 'cancel_pending':
+        s.until(goal.cancel_goal_async().done)
+        s.until(lambda: s.manager.run.completing)
+        assert s.manager.control.outputs_locked
+        s.resume.set_result(None)
+    elif stop in ('cancel', 'failure'):
+        s.until(lambda: drive.goal is not None)
+        if stop == 'cancel':
+            s.until(goal.cancel_goal_async().done)
+            s.until(lambda: drive.goal.is_cancel_requested)
+        drive.finish(success=False, canceled=stop == 'cancel')
+    response = result(s, goal)
+    assert response.result.outcome == ('CANCELED' if stop.startswith('cancel') else 'FAILED')
+    assert drive.requested == (stop in ('cancel', 'failure'))
+    assert s.berm_requests == [True, False, True]
+    assert not s.routines['raise_arms'].requested
+
+
+@pytest.mark.parametrize('machine,restore', [
+    ('early_dump_test', 'success'), ('berm_entry_test', 'success'),
+    ('berm_entry_test', 'reject'), ('berm_entry_test', 'timeout'),
+])
+def test_early_dump_spin_handoff_end_to_end(berm_system, machine, restore):
+    s = berm_system
+    clear(s)
+    if restore == 'reject':
+        s.reject_call = 3
+    if restore == 'timeout':
+        s.pause_call = 3
     arm_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/raise_arms', 10)
     drum_pub = s.node.create_publisher(Float64MultiArray, 'arm_drum_control/empty_drums', 10)
-    berm = Marker(ns='Berm', id=6, type=Marker.LINE_STRIP, header=s.construction.header,
-                  pose=s.construction.pose, points=s.construction.points)
-    s.marker_pub.publish(MarkerArray(markers=[berm]))
-    s.until(lambda: s.manager.arena_markers.berm_goal() is not None)
     spin = s.routines['spin']
     goal = s.send(machine, limit=40.0)
     navigate = s.routines['region']
     drive = s.routines['drive_straight']
     s.until(lambda: navigate.goal is not None)
     construction = navigate.goal
+    assert s.berm_requests == [True]
     if machine == 'berm_entry_test':
         assert navigate.request.tolerance == GoalTolerance(
             x=0.15, y=0.20, yaw=0.20, require_heading=True)
@@ -959,6 +1010,7 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
         navigate.finish()
         s.until(lambda: drive.goal is not None)
         entry = drive.goal
+        assert s.berm_requests == [True, False]
         assert drive.request.target_y_frame == 'map'
         assert drive.request.target_y == pytest.approx(1.12)
         assert drive.request.distance == pytest.approx(1.53)
@@ -977,6 +1029,7 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
         assert not navigate.request.tolerance.require_heading
         navigate.finish()
         s.until(lambda: navigate.goal is not construction)
+        assert s.berm_requests == [True, False]
         assert navigate.request.tolerance.require_heading
         navigate.finish()
     raise_arms = s.routines['raise_arms']
@@ -1020,11 +1073,19 @@ def test_early_dump_spin_handoff_end_to_end(system, machine):
         assert drive.request.target_y == pytest.approx(2.40)
         assert drive.request.distance == pytest.approx(-1.53)
         assert navigate.goal is construction
+        assert s.berm_requests == [True, False]
         drive.finish()
         expected_outcome = 'BERM_EXITED'
     response = result(s, goal)
-    assert response.status == GoalStatus.STATUS_SUCCEEDED
-    assert response.result.outcome == expected_outcome
+    assert s.berm_requests == [True, False, True]
+    if restore == 'timeout':
+        s.resume.set_result(None)
+    if restore == 'success':
+        assert response.status == GoalStatus.STATUS_SUCCEEDED
+        assert response.result.outcome == expected_outcome
+    else:
+        assert response.status == GoalStatus.STATUS_ABORTED
+        assert response.result.outcome == 'FAILED'
     assert list(s.arms[-1].data) == [0.0] * 4
 
 

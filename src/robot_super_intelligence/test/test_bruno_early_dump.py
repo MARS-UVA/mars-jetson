@@ -133,8 +133,14 @@ def test_invalid_configuration_is_rejected(kwargs):
 def test_early_dump_machine_names_select_the_same_gazebo_test(name):
     cls = MACHINES[name]
     assert cls is EarlyDumpTestMachine
-    berm = object()
-    construction = object()
+    berm = PoseStamped()
+    berm.header.frame_id = 'map'
+    berm.pose.position.y = 0.75
+    berm.pose.orientation.z = -math.sqrt(0.5)
+    berm.pose.orientation.w = math.sqrt(0.5)
+    construction = PoseStamped()
+    construction.header.frame_id = 'map'
+    construction.pose.position.y = 1.50
     markers = SimpleNamespace(construction_goal=lambda: construction, berm_goal=lambda: berm)
     request = SimpleNamespace(time_limit_sec=60.0)
     assert cls.valid(request, markers)
@@ -143,9 +149,9 @@ def test_early_dump_machine_names_select_the_same_gazebo_test(name):
         request, SimpleNamespace(construction_goal=lambda: construction, berm_goal=lambda: None))
     assert not cls.valid(
         request, SimpleNamespace(construction_goal=lambda: None, berm_goal=lambda: berm))
-    machine = cls.from_goal(request, markers)
+    machine = cls.from_goal(request, markers, berm_obstacle_client=Mock())
     for step, state in machine.states.items():
         if step is not machine.end_state:
             assert all((step, outcome) in machine.transitions for outcome in state.outcomes)
     assert machine.states[TraverseToCenterBerm].goal_provider() is berm
-    assert machine.states[TraverseToConstruction].goal_provider() is construction
+    assert machine.states[TraverseToConstruction].goal_provider().pose.position.y == 2.40

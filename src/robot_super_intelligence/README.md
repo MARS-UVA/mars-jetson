@@ -38,8 +38,9 @@ explicit transitions, initial/end states, and successful ending outcomes:
 - `RunStartMachine` (`machine_name: run_start`): RunStart → construction traversal → RunEnd.
   It finishes successfully with `CONSTRUCTION_REACHED`; its deadline is a failure.
 - [`BrunoOneCycle`](robot_super_intelligence/machines/bruno_one_cycle.py)
-  (`machine_name: bruno_one_cycle`) runs Excavate → TraverseToConstruction →
-  AlignToBerm → BrunoEnterBerm → BrunoEarlyDump → BrunoExitBerm → BrunoTraverseToExcavation → RunEnd.
+  (`machine_name: bruno_one_cycle`) runs EnableBermObstacle → Excavate →
+  TraverseToConstruction → AlignToBerm → DisableBermObstacle → BrunoEnterBerm →
+  BrunoEarlyDump → BrunoExitBerm → RestoreBermObstacle → BrunoTraverseToExcavation → RunEnd.
 
 - `DigTraverseDumpMachine` (`machine_name: dig_traverse_dump`): Excavate (Dig) →
   TraverseToConstruction → DumpMaterial (Dump) → RunEnd, once. Uses the goal's
@@ -90,6 +91,24 @@ region server reports `OUTSIDE_REGION` and the traversal fails.
 
 ## Berm obstacle states
 
+Run these machines with the navigation stack and the NASA arena markers.
+Each first enables the keepout and waits for confirmation before moving.
+
+| Machine | When the keepout is disabled | When it is enabled again |
+| --- | --- | --- |
+| `bruno_one_cycle` | After alignment at staging | After reversing to staging, before planning the return to excavation |
+| `berm_entry_test` | After arriving at staging with the requested heading | At run end after reversing to staging |
+| `early_dump_test` and `early_dump_test_direct` | After staging, before navigating to the berm center | At run end after dumping |
+| `start_berm_test` | After reaching the start approach | At run end after the beaching check |
+
+`RestoreBermObstacle` reuses the enable state on Bruno's return leg. If a
+run stops after requesting a disable, the manager also attempts to restore
+the mask unless it already received confirmation. This includes cancellation,
+failure, E-stop and deadline expiry. The manager keeps outputs locked during
+cleanup and waits up to two seconds of steady time. If restoration fails, it
+logs the error and reports `FAILED` for an otherwise successful run. A prior
+failure or cancellation keeps its original outcome.
+
 `EnableBermObstacle` and `DisableBermObstacle` share the manager's
 `berm_obstacle_client` for [`/SetBermObstacle`](../robot_navigation/README.md#set-the-berm-obstacle)
 (`std_srvs/srv/SetBool`). Pass that client to either state's constructor.
@@ -114,11 +133,12 @@ ROS domain and require neither Gazebo nor hardware.
 source setup_terminal.sh
 ROS_DOMAIN_ID=57 RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
   python3 -m pytest -q src/robot_super_intelligence/test/test_berm_obstacle.py \
-  src/robot_super_intelligence/test/test_manager.py::test_berm_states_use_one_manager_service_client
+  src/robot_super_intelligence/test/test_bruno_one_cycle.py \
+  src/robot_super_intelligence/test/test_manager.py -k 'berm or early_dump or bruno_one_cycle'
 ```
 
-Expect both states to report their matching outcome after acknowledgement
-and no state transition from a late reply after cancellation.
+Expect enable, disable and restore requests in that order for a completed
+entry. Canceling during disable should restore the mask without starting a drive.
 
 ## Ownership and stopping
 
@@ -239,7 +259,7 @@ Both goals carry the marker frame, which Spin resolves against its odometry fram
 `DUMP_ARM_HEIGHT` (0.4, corresponding to 0.6 actuator extension) is a placeholder
 until the dumping height is measured.
 Launch Gazebo with RTAB-Map and Nav2 enabled. The test navigates to the
-construction approach, then to the center of the published `Berm` marker,
+staging pose at map Y = 2.40 m, then to the center of the published `Berm` marker,
 facing the construction wall.
 `early_dump_test_direct` remains an alias for the same Gazebo mission.
 
@@ -284,7 +304,10 @@ ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
 ```
 
 In another sourced terminal, check the Y translation at entry and exit.
-Expect `BERM_EXITED` after Bruno reaches the staging Y.
+In RViz, display `/berm_mask` as a Map with transient local durability.
+The berm should be marked during the approach, clear during entry, dumping
+and reverse, then marked again at `BERM_EXITED`. Cancel during entry in a
+second Gazebo run and check that the mask returns.
 
 ```bash
 ros2 run tf2_ros tf2_echo map base_link

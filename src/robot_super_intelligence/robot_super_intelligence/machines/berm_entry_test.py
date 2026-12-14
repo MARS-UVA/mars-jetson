@@ -1,17 +1,22 @@
 """Stage at the berm, drive in, dump, and reverse back to staging."""
 
-from ..machine import Machine
+from .berm_machine import BermMachine
 from ..outcomes import Outcome
-from ..states import BrunoEarlyDump, RunEnd, TraverseToConstruction
+from ..states import (
+    BrunoEarlyDump, DisableBermObstacle, EnableBermObstacle, RunEnd, TraverseToConstruction,
+)
 from ..states.bruno_berm import BrunoEnterBerm, BrunoExitBerm, berm_approach
 
 
-class BermEntryTestMachine(Machine):
-    initial_state = 'TraverseToBermStaging'
+class BermEntryTestMachine(BermMachine):
     end_state = 'RunEnd'
     success_outcomes = frozenset({Outcome.BERM_EXITED})
     transitions = {
-        ('TraverseToBermStaging', Outcome.CONSTRUCTION_REACHED): 'BrunoEnterBerm',
+        (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED): 'TraverseToBermStaging',
+        (EnableBermObstacle, Outcome.FAILED): 'RunEnd',
+        ('TraverseToBermStaging', Outcome.CONSTRUCTION_REACHED): DisableBermObstacle,
+        (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED): 'BrunoEnterBerm',
+        (DisableBermObstacle, Outcome.FAILED): 'RunEnd',
         **{('TraverseToBermStaging', outcome): 'RunEnd'
            for outcome in TraverseToConstruction.outcomes - {Outcome.CONSTRUCTION_REACHED}},
         ('BrunoEnterBerm', Outcome.BERM_REACHED): 'BrunoEarlyDump',
@@ -28,15 +33,15 @@ class BermEntryTestMachine(Machine):
         return berm_approach(arena_markers) is not None
 
     @classmethod
-    def from_goal(cls, request, arena_markers=None):
+    def build_states(cls, request, arena_markers):
         approach = berm_approach(arena_markers, TraverseToConstruction.aligned_tolerance.y)
         if approach is None:
             raise ValueError('Berm entry requires valid construction and berm markers')
         staging, berm, entry_limit, exit_limit = approach
-        return cls(request.time_limit_sec, states={
+        return {
             'TraverseToBermStaging': TraverseToConstruction(lambda: staging, require_heading=True),
             'BrunoEnterBerm': BrunoEnterBerm(staging, entry_limit),
             'BrunoEarlyDump': BrunoEarlyDump(lambda: berm),
             'BrunoExitBerm': BrunoExitBerm(staging, exit_limit),
             'RunEnd': RunEnd(),
-        })
+        }

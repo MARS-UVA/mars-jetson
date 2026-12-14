@@ -1,17 +1,25 @@
 """Drive to the centre of the berm, then run BrunoEarlyDump in Gazebo."""
 
-from ..machine import Machine
+from .berm_machine import BermMachine
 from ..outcomes import Outcome
-from ..states import BrunoEarlyDump, RunEnd, TraverseToCenterBerm, TraverseToConstruction
+from ..states import (
+    BrunoEarlyDump, DisableBermObstacle, EnableBermObstacle, RunEnd,
+    TraverseToCenterBerm, TraverseToConstruction,
+)
+from ..states.bruno_berm import berm_approach
 
 
-class EarlyDumpTestMachine(Machine):
-    state_types = (TraverseToConstruction, TraverseToCenterBerm, BrunoEarlyDump, RunEnd)
-    initial_state = TraverseToConstruction
+class EarlyDumpTestMachine(BermMachine):
+    state_types = (EnableBermObstacle, TraverseToConstruction, DisableBermObstacle,
+                   TraverseToCenterBerm, BrunoEarlyDump, RunEnd)
     end_state = RunEnd
     success_outcomes = frozenset({Outcome.EARLY_DUMP_SUCCESS})
     transitions = {
-        (TraverseToConstruction, Outcome.CONSTRUCTION_REACHED): TraverseToCenterBerm,
+        (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED): TraverseToConstruction,
+        (EnableBermObstacle, Outcome.FAILED): RunEnd,
+        (TraverseToConstruction, Outcome.CONSTRUCTION_REACHED): DisableBermObstacle,
+        (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED): TraverseToCenterBerm,
+        (DisableBermObstacle, Outcome.FAILED): RunEnd,
         **{(TraverseToConstruction, outcome): RunEnd
            for outcome in TraverseToConstruction.outcomes - {Outcome.CONSTRUCTION_REACHED}},
         (TraverseToCenterBerm, Outcome.BERM_REACHED): BrunoEarlyDump,
@@ -22,14 +30,14 @@ class EarlyDumpTestMachine(Machine):
 
     @classmethod
     def valid(cls, request, arena_markers=None):
-        return (arena_markers is not None and arena_markers.construction_goal() is not None
-                and arena_markers.berm_goal() is not None)
+        return berm_approach(arena_markers) is not None
 
     @classmethod
-    def from_goal(cls, request, arena_markers=None):
-        return cls(request.time_limit_sec, states={
-            TraverseToConstruction: TraverseToConstruction(arena_markers.construction_goal),
+    def build_states(cls, request, arena_markers):
+        staging, _, _, _ = berm_approach(arena_markers)
+        return {
+            TraverseToConstruction: TraverseToConstruction(lambda: staging),
             TraverseToCenterBerm: TraverseToCenterBerm(arena_markers.berm_goal),
             BrunoEarlyDump: BrunoEarlyDump(arena_markers.berm_goal),
             RunEnd: RunEnd(),
-        })
+        }

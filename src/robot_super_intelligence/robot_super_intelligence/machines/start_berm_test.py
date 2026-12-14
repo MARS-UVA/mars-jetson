@@ -1,20 +1,29 @@
 """Test-only machine: start approach, center berm, beaching check."""
 
-from ..machine import Machine
+from .berm_machine import BermMachine
 from ..outcomes import Outcome
-from ..states import IsBeached, RunEnd, TraverseToCenterBerm, TraverseToStart
+from ..states import (
+    DisableBermObstacle, EnableBermObstacle, IsBeached, RunEnd, TraverseToCenterBerm, TraverseToStart,
+)
 
-class StartBermTestMachine(Machine):
-    state_types = (TraverseToStart, TraverseToCenterBerm, IsBeached, RunEnd)
-    initial_state = TraverseToStart
+
+class StartBermTestMachine(BermMachine):
+    state_types = (EnableBermObstacle, TraverseToStart, DisableBermObstacle,
+                   TraverseToCenterBerm, IsBeached, RunEnd)
     end_state = RunEnd
     success_outcomes = frozenset({Outcome.NOT_BEACHED})
     transitions = {
-        (TraverseToStart, Outcome.START_REACHED): TraverseToCenterBerm,
+        (EnableBermObstacle, Outcome.BERM_OBSTACLE_ENABLED): TraverseToStart,
+        (EnableBermObstacle, Outcome.FAILED): RunEnd,
+        (TraverseToStart, Outcome.START_REACHED): DisableBermObstacle,
+        (DisableBermObstacle, Outcome.BERM_OBSTACLE_DISABLED): TraverseToCenterBerm,
+        (DisableBermObstacle, Outcome.FAILED): RunEnd,
         (TraverseToCenterBerm, Outcome.BERM_REACHED): IsBeached,
         (IsBeached, Outcome.NOT_BEACHED): RunEnd,
-        (TraverseToStart, Outcome.FAILED): RunEnd,
-        (TraverseToCenterBerm, Outcome.FAILED): RunEnd,
+        **{(TraverseToStart, outcome): RunEnd
+           for outcome in TraverseToStart.outcomes - {Outcome.START_REACHED}},
+        **{(TraverseToCenterBerm, outcome): RunEnd
+           for outcome in TraverseToCenterBerm.outcomes - {Outcome.BERM_REACHED}},
     }
 
     @classmethod
@@ -24,10 +33,10 @@ class StartBermTestMachine(Machine):
                 and arena_markers.berm_goal() is not None)
 
     @classmethod
-    def from_goal(cls, request, arena_markers=None):
-        return cls(request.time_limit_sec, states={
+    def build_states(cls, request, arena_markers):
+        return {
             TraverseToStart: TraverseToStart(arena_markers.start_goal),
             TraverseToCenterBerm: TraverseToCenterBerm(arena_markers.berm_goal),
             IsBeached: IsBeached(),
             RunEnd: RunEnd(),
-        })
+        }
