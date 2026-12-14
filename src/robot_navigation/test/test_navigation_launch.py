@@ -152,6 +152,27 @@ def test_split_parameters_and_command_path(
     assert set(manager['node_names']) == SERVERS
 
 
+def test_reuse_valid_path_and_replan_before_controller_retry():
+    navigator = expanded_nodes()['bt_navigator']
+    tree = ElementTree.parse(launch_overrides(navigator)['default_nav_to_pose_bt_xml'])
+    retry = tree.find(".//RecoveryNode[@name='ControllerRecovery']")
+    start, recover = retry
+    reset, pipeline = start
+    assert reset.attrib['code'] == 'path_ready := false'
+    assert pipeline.tag == 'PipelineSequence'
+    rate = pipeline.find('RateController')
+    assert float(rate.attrib['hz']) == 1.0
+    reuse, plan = rate.find('Fallback')
+    assert reuse.find('Inverter/GlobalUpdatedGoal') is not None
+    assert reuse.find('ScriptCondition').attrib['code'] == 'path_ready'
+    compute = plan.find('ComputePathToPose')
+    assert compute.attrib['_onSuccess'] == 'path_ready = true'
+    assert compute.attrib['path'] == reuse.find('IsPathValid').attrib['path'] == '{path}'
+    assert pipeline.find('FollowPath').attrib['path'] == '{path}'
+    assert recover.find('WouldAControllerRecoveryHelp') is not None
+    assert recover.find('ClearEntireCostmap').attrib['service_name'].startswith('local_costmap/')
+
+
 PLUGINS = {
     'mppi': 'nav2_mppi_controller::MPPIController',
     'pnt': 'point_and_turn_controller::PointAndTurnController',

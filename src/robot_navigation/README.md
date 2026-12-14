@@ -83,12 +83,44 @@ Launch arguments:
 The controller and behaviors publish `/cmd_vel/navigation_raw`. The velocity
 smoother publishes `/cmd_vel/navigation` for the robot's command mux. The path
 smoother remains configured separately; calling it requires a `SmoothPath` step
-in a behavior tree. This extraction preserves the current default trees and
-planner/controller tuning.
+in a behavior tree.
 
 Mission sequencing (for example, navigate, dig, navigate, dump) can call the Nav2
 navigation actions from a separate autonomy package. Replacing the geometric
 path planner later can be configured independently in `planner.yaml`.
+
+## Path commitment
+
+The [NavigateToPose tree](behavior_trees/navigate_to_pose_with_replanning_and_recovery.xml)
+computes a fresh path at the start of each run. While driving, it checks
+the remaining path at 1 Hz using Nav2's `IsPathValid` condition and
+`/is_path_valid` service (`nav2_msgs/srv/IsPathValid`). The controller follows
+the same path while the goal is unchanged and the global costmap still
+allows it. Changes to soft inflation costs alone won't switch routes.
+
+A changed goal, a blocked path or a validation timeout triggers planning.
+If controller recovery clears the local costmap, the tree computes a fresh
+path before retrying the controller. This also applies to goals forwarded
+by `/navigate_to_region`. RPP still checks for local collisions at 20 Hz.
+If the obstacle only appears on the local costmap, the global planner may
+choose the same route again.
+
+To check the behavior in Gazebo, start the rocky arena from the workspace
+root and monitor new global plans in a second sourced terminal.
+
+```bash
+./gazebo_nav_deploy.sh choose_sim_map:=arena_nasa_copy2.world
+```
+
+```bash
+source setup_terminal.sh
+ros2 topic echo /plan --field header
+```
+
+Run [BrunoOneCycle](../robot_super_intelligence/README.md#brunoonecycle-in-gazebo)
+and watch the path in RViz. Expect one plan for a clear approach instead of
+a new plan every second. When a newly mapped rock blocks the remaining
+path, expect a new plan around it if a route exists.
 
 ## Navigate to a region
 
