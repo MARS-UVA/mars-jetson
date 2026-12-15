@@ -44,23 +44,34 @@ def generate_launch_description():
         name='point_cloud_assembler',
         output='screen',
         remappings=[
-            ('/cloud', '/unilidar/cloud_filtered'),
+            ('/cloud', '/unilidar/cloud'),
             ('/assembled_cloud', '/unilidar/assembled_cloud'),
         ],
         parameters=[
-            {'fixed_frame_id': 'base_link'},
+            {'fixed_frame_id': 'odom'},
             {'frame_id': 'unilidar_lidar'},
             {'circular_buffer': True},
-            {'assembling_time': 2.0},
+            {'assembling_time': 1.0},
             {'range_max': 30.0},
             {'range_min': 0.05},
         ]
+    )
+
+    point_lio_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('startup'), 'launch', 'correct_odom_unilidar_l2.launch.py'])
+        ),
+        launch_arguments={
+            'rviz': 'false',
+            'use_sim_time': 'false',
+        }.items(),
     )
 
     static_transform_publisher = Node(
         package='tf2_ros',
         executable='static_transform_publisher',
         name='base_to_lidar_tf',
+        output='screen',
         arguments=[
             '--x', '0.0',
             '--y', '0.0',
@@ -74,14 +85,8 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(PathJoinSubstitution([point_lio, 'launch', 'correct_odom_unilidar_l2.launch.py'])),
-            launch_arguments={
-                'rviz': 'false',
-                'use_sim_time': 'false',
-            }.items()
-        ),
-        point_cloud_assembler,
         unitree_lidar,
+        point_lio_launch,
+        point_cloud_assembler,
         static_transform_publisher,
     ])

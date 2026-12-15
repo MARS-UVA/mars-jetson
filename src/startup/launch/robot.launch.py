@@ -176,7 +176,7 @@ def generate_launch_description():
                 name='body_crop_box_filter',
                 remappings=[
                     ('/input', '/unilidar/cloud_no_rear_arm_link'),
-                    ('/output', '/unilidar/cloud_filtered')
+                    ('/output', '/unilidar/assembled_cloud_filtered')
                 ],
                 parameters=[main_body_cropbox_config]
             ),
@@ -205,7 +205,7 @@ def generate_launch_description():
                 plugin='pcl_ros::CropBox',
                 name='crop_box_filter',
                 remappings=[
-                    ('/input', '/unilidar/cloud'),
+                    ('/input', '/unilidar/assembled_cloud'),
                     ('/output', '/unilidar/cloud_no_front_arm')
                 ],
                 parameters=[front_arm_cropbox_config]
