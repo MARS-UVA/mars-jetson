@@ -177,6 +177,75 @@
         <enable_wind>0</enable_wind>
         <kinematic>0</kinematic>
       </link>
+      <!-- The pipes touch the floor and inner walls. Full spans overlap at the corners. -->
+      <link name='left_pvc'>
+        <pose>0.085 0 0.085 1.57079632679 0 0</pose>
+        <collision name='left_pvc_collision'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>5.0</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name='left_pvc_visual'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>5.0</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.45 0.45 0.45 1</ambient>
+            <diffuse>0.55 0.55 0.55 1</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name='right_pvc'>
+        <pose>6.795 0 0.085 1.57079632679 0 0</pose>
+        <collision name='right_pvc_collision'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>5.0</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name='right_pvc_visual'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>5.0</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.45 0.45 0.45 1</ambient>
+            <diffuse>0.55 0.55 0.55 1</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name='bottom_pvc'>
+        <pose>3.44 -2.415 0.085 0 1.57079632679 0</pose>
+        <collision name='bottom_pvc_collision'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>6.88</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name='bottom_pvc_visual'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>6.88</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.45 0.45 0.45 1</ambient>
+            <diffuse>0.55 0.55 0.55 1</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name='top_pvc'>
+        <pose>3.44 2.415 0.085 0 1.57079632679 0</pose>
+        <collision name='top_pvc_collision'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>6.88</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name='top_pvc_visual'>
+          <geometry>
+            <cylinder><radius>0.085</radius><length>6.88</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.45 0.45 0.45 1</ambient>
+            <diffuse>0.55 0.55 0.55 1</diffuse>
+          </material>
+        </visual>
+      </link>
       <link name='pole'>
         <collision name='pole_Collision'>
           <geometry>

@@ -34,10 +34,10 @@ the standalone navigation launch starts no GUI.
 
 | File | Parameters |
 | --- | --- |
-| `config/planner.yaml` | Lazy Theta* global path planner and smoothing settings |
+| `config/planner.yaml` | Smac Hybrid-A* (default), Theta* and Smoothed Lazy Theta* settings |
 | `config/controller.yaml` | Controller server, progress checker, goal checker |
 | `config/controller_mppi.yaml` | MPPI `FollowPath` plugin only (`controller:=mppi`) |
-| `config/controller_rpp.yaml` | Regulated Pure Pursuit `FollowPath` plugin only (`controller:=rpp`, default) |
+| `config/controller_rpp.yaml` | Rotation shim with Regulated Pure Pursuit (`controller:=rpp`, default) |
 | `config/controller_pnt.yaml` | Point-and-turn `FollowPath` plugin only (`controller:=pnt`); see `src/point_and_turn_controller` |
 | `config/global_costmap.yaml` | RTAB-Map static layer and global inflation |
 | `config/local_costmap.yaml` | Local voxel/inflation layers and simulation LiDAR filter |
@@ -56,20 +56,28 @@ costmaps' nested ROS node namespaces when editing these files.
 Launch arguments:
 
 - `config_dir`: directory holding the YAML files in the table above; defaults
-  to this package's installed `config` directory. Of the
-  `controller_<name>.yaml` files, only the selected one has to exist.
-- `controller`: `rpp` (default), `mppi` or `pnt`. Loads `controller_<name>.yaml`
-  on top of `controller.yaml`; any other value is rejected. `pnt` rotates in
+  to this package's installed `config` directory.
+- `controller` selects `rpp` (default), `mppi` or `pnt`.
+  The default uses the rotation shim for path entry and final alignment.
+  RPP tracks forward and reverse segments at up to 0.40 m/s. It uses a
+  fixed 0.25 m lookahead to follow bends more closely. This distance also
+  limits how far RPP projects the commanded arc for collision checks.
+  The lookahead does not guarantee a maximum lateral error.
+  `pnt` rotates in
   place to face each path corner and then drives straight to it, so it never
   curves through a turn; it also turns to the goal heading and backs up the
   planner's reverse segments. The plugin is always named
   `FollowPath`, so the behavior trees are unchanged. The startup launch
   declares the same default and forwards the argument, for example
-  `./deploy.sh ... enable_nav2:=true controller:=mppi`. See
-  [Known limitations](#known-limitations) for how RPP behaves with the current
-  planner.
+  `./deploy.sh ... enable_nav2:=true controller:=mppi`.
 - `use_sim_time`: defaults to `false`; rewritten across all loaded configurations.
-- `odom_topic`: defaults to `/rtabmap/icp_odom`; replaces the `/odom` placeholders.
+- `global_planner` selects `smac` (default), `smoothed_lazy_theta_star`, or
+  `theta_star`. Smac uses Reeds-Shepp paths with `reverse_penalty: 1.0` so
+  it can plan either direction without charging extra for backing up.
+  The global costmap uses `cost_scaling_factor: 2.0` across a 1.0 m inflation
+  radius. Smac's `cost_penalty: 4.0` favors routes with more clearance.
+  `theta_star` requires the `nav2_theta_star_planner` package.
+- `odom_topic`: defaults to `/ground_truth/odom`; replaces the `/odom` placeholders.
 - `autostart`: defaults to `true` for the six managed Nav2 servers.
 - `enable_local_lidar`: defaults to `false`. When enabled, starts
   `navigation_cloud_filter` and adds its output to local obstacle observations.
@@ -79,18 +87,107 @@ Launch arguments:
 The controller and behaviors publish `/cmd_vel/navigation_raw`. The velocity
 smoother publishes `/cmd_vel/navigation` for the robot's command mux. The path
 smoother remains configured separately; calling it requires a `SmoothPath` step
-in a behavior tree. This extraction preserves the current default trees and
-planner/controller tuning.
+in a behavior tree.
 
 Mission sequencing (for example, navigate, dig, navigate, dump) can call the Nav2
 navigation actions from a separate autonomy package. Replacing the geometric
 path planner later can be configured independently in `planner.yaml`.
 
+## Path commitment
+
+The [NavigateToPose tree](behavior_trees/navigate_to_pose_with_replanning_and_recovery.xml)
+computes a fresh path at the start of each run. While driving, it checks
+the remaining path at 1 Hz using Nav2's `IsPathValid` condition and
+`/is_path_valid` service (`nav2_msgs/srv/IsPathValid`). The controller follows
+the same path while the goal is unchanged and the global costmap still
+allows it. Changes to soft inflation costs alone won't switch routes.
+
+A changed goal, a blocked path or a validation timeout triggers planning.
+If controller recovery clears the local costmap, the tree computes a fresh
+path before retrying the controller. This also applies to goals forwarded
+by `/navigate_to_region`. RPP computes commands and checks for local collisions
+at 30 Hz. The shared velocity smoother publishes at 20 Hz.
+If the obstacle only appears on the local costmap, the global planner may
+choose the same route again.
+
+To check the behavior in Gazebo, start the rocky arena from the workspace
+root and monitor new global plans in a second sourced terminal.
+
+```bash
+./gazebo_nav_deploy.sh choose_sim_map:=arena_nasa_copy2.world
+```
+
+```bash
+source setup_terminal.sh
+ros2 topic echo /plan --field header
+```
+
+Run [BrunoOneCycle](../robot_super_intelligence/README.md#brunoonecycle-in-gazebo)
+and watch the path in RViz. Expect one plan for a clear approach instead of
+a new plan every second. When a newly mapped rock blocks the remaining
+path, expect a new plan around it if a route exists.
+
+## Navigate to a region
+
+The navigation launch starts `/navigate_to_region`
+(`robot_action_interfaces/action/NavigateToRegion`). Use it when the caller
+can accept a range of arrival poses. Each goal supplies a target and its
+own tolerances. Standard RViz goals still use `/navigate_to_pose`.
+
+The server checks the latest TF pose of `base_link` in the target frame.
+Use a fixed frame such as `map`. Both absolute position errors must be within
+the supplied X and Y limits in meters. The axes follow the frame even if the
+target is rotated. Set `require_heading: true` to also check the shortest yaw
+error against `yaw` in radians. Supply a unit quaternion even when heading
+is optional because Nav2 still plans to the requested pose.
+
+If the robot is already inside, the action succeeds immediately. Otherwise
+the server forwards the nominal target to Nav2 and checks the region at
+20 Hz, publishing `current_pose` feedback. On entry it cancels its Nav2 goal,
+waits for a terminal result and checks the pose again. Canceling the region
+goal also cancels the underlying navigation. Use one navigation client at
+a time. The server rejects concurrent region requests and invalid goals.
+
+The result includes `success` and an `outcome` string. A completed request
+returns `SUCCEEDED` or `CANCELED`. Failures include `FRAME_UNAVAILABLE` for
+missing or stale TF (over 0.5 s), `SERVER_UNAVAILABLE`, `GOAL_REJECTED`,
+`NO_VALID_PATH`, `NO_VALID_CONTROL`, `FAILED_TO_MAKE_PROGRESS`,
+`NAVIGATION_FAILED` and `OUTSIDE_REGION`. The last means Nav2 finished
+outside the requested limits. Nav2's own tolerances still apply internally.
+Choose a reachable target because the server does not search for other
+destinations within the rectangle.
+
+### Check the region server
+
+Run the package tests in the Jazzy development container. These use a
+private Nav2 stand-in and synthetic transforms and need no simulator or hardware.
+
+```bash
+source setup_terminal.sh
+colcon build --symlink-install --packages-up-to robot_navigation
+source setup_terminal.sh
+colcon test --packages-select robot_navigation
+colcon test-result --test-result-base build/robot_navigation --verbose
+```
+
+Expect zero failures. For a Gazebo check, launch `./gazebo_nav_deploy.sh`
+and wait for localization. In another sourced terminal with no active goal,
+send a region covering the NASA arena to check arrival at the current pose.
+
+```bash
+ros2 action send_goal /navigate_to_region robot_action_interfaces/action/NavigateToRegion \
+  '{target_pose: {header: {frame_id: map}, pose: {position: {x: 3.44, y: 2.5}, orientation: {w: 1.0}}}, tolerance: {x: 3.44, y: 2.5, require_heading: false}}' --feedback
+```
+
+With the robot inside the arena, expect `SUCCEEDED` without a new Nav2 path.
+This action does not select a command source or change robot mode.
+
 ## Arena markers
 
-Arena markers are disabled by default so navigation can run outside the arena.
-Providing a nonempty `arena_name` enables four fixed region outlines and labels
-on `/arena/markers`.
+The navigation launch defaults to `arena_name:=ARENA_NASA`. A nonempty
+`arena_name` enables four fixed region outlines and labels on `/arena/markers`
+and starts `berm_danger`. Each region uses its name as the marker namespace.
+The state manager reads the `Construction zone` LINE_STRIP polygon from this topic.
 In RViz, set the fixed frame to `map` and add a MarkerArray display for that topic.
 Enable an arena on the navigation launch, or run only the visualization node:
 
@@ -109,25 +206,82 @@ To enable markers through the regular startup launch:
 ros2 launch startup launch.py robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true arena_name:=ARENA_NASA
 ```
 
-The startup launch forwards `arena_name` to navigation. Omitting it disables
-markers; supplying it without `enable_nav2:=true` does not start the node.
+The startup launch forwards `arena_name` when `enable_nav2:=true`. Set the
+arena name to an empty string to disable both the markers and berm mask.
 Both RViz configurations include an Arena regions display. Navigation RViz uses
 fixed frame `map`; the regular view keeps its existing fixed frame.
 
-## Known limitations
+### Set the berm obstacle
 
-- **RPP does not turn in place** (`controller:=rpp`, the default). Smac
-  Hybrid-A* plans REEDS_SHEPP paths with reverse segments, so
-  `controller_rpp.yaml` sets `allow_reversing: true`. RPP cannot combine that with
-  `use_rotate_to_heading`, which is therefore off. As a result:
-  - At sharp corners RPP curves through the turn, slowed by its curvature
-    regulation, instead of stopping and rotating.
-  - At the goal it does not rotate to the final heading. It reaches the
-    shared 0.20 rad yaw tolerance only if it arrives already facing that
-    way, which is likely on a path that ends along its last segment but not
-    with an arbitrary goal orientation.
-  - It also backs up whenever the lookahead point falls behind the robot.
+`berm_danger` enables the keepout when it first receives a `Berm` line strip
+in `map` on `/arena/markers` (`visualization_msgs/msg/MarkerArray`). It publishes
+`/berm_filter_info` (`nav2_msgs/msg/CostmapFilterInfo`) and `/berm_mask`
+(`nav_msgs/msg/OccupancyGrid`) with transient local durability so both Nav2
+costmaps can pick up the latest mask when they start.
 
-  Revisit when the piecewise-linear global planner replaces Smac Hybrid-A*
-  (see the TODO in `controller_rpp.yaml`). If that planner emits no reverse
-  segments, restore the defaults: rotate-to-heading on, reversing off.
+The mask initially covers just the berm. Once `/rtabmap/map`
+(`nav_msgs/msg/OccupancyGrid`, transient local) arrives, the mask matches
+the global map's dimensions, origin and resolution. This lets Nav2 refresh
+the berm when the service changes it, even if the robot is stationary and
+no further map arrives. Mask cells outside the berm are `-1` so Nav2 ignores
+them. A map resize or origin change preserves the requested obstacle state.
+
+Use `/SetBermObstacle` (`std_srvs/srv/SetBool`) in place of the old toggle
+service. Repeating a request leaves the obstacle in the requested state.
+Before the first valid outline, the service returns `success: false`.
+Afterwards, success confirms the mask state. Each costmap applies it on
+its own update cycle. Disabling the mask leaves sensor obstacles intact.
+
+Both costmaps load `KeepoutFilter` in the `plugins` list immediately before
+`InflationLayer`. Nav2 runs the separate `filters` list after inflation,
+which would leave the berm without clearance costs. The enabled berm uses
+the same 1.0 m inflation radius as other obstacles. The global costmap's
+scaling factor is 2.0 and the local costmap's is 9.5. The mask itself
+contains only the berm outline and its interior.
+
+For a stationary Gazebo check, run `./gazebo_nav_deploy.sh`. In RViz, add a
+Map display for `/berm_mask` with transient local durability. The rectangle
+starts occupied. Run the following in another Jazzy container terminal,
+checking the mask and global costmap after each request.
+
+```bash
+source setup_terminal.sh
+ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: false}'
+ros2 service call /SetBermObstacle std_srvs/srv/SetBool '{data: true}'
+```
+
+Expect the berm cells in `/berm_mask` to change from 100 to 0 and back to 100.
+In `/global_costmap/costmap` and `/local_costmap/costmap`, check that the
+costs around the berm disappear and return with it. The local map must
+cover the berm for this check. Obstacles detected in the same area retain
+their own costs, and the arena outline stays visible in both states.
+
+## Test final heading alignment
+
+To test final heading alignment in Gazebo, launch from the workspace root
+in the Jazzy dev container with the dependencies in `package.xml` installed.
+
+```bash
+./deploy.sh robot_backend:=gazebo enable_rtabmap:=true enable_nav2:=true
+```
+
+In navigation mode, send an RViz goal in open space with a heading different
+from the approach direction. Once within the goal's XY tolerance, expect the
+rover to turn in place and report success after it reaches the requested yaw.
+The rotation shim targets up to 2.1 rad/s with 3.6 rad/s² angular acceleration.
+Short turns may finish before reaching that speed.
+
+RPP follows curved paths through corners. To check reverse tracking, place
+a goal directly behind the rover in open space with the same heading. Expect
+the rover to back up when Smac plans a reverse segment.
+
+To check RPP speed in Gazebo, monitor the smoothed navigation commands
+in a second terminal during a long, clear straight segment in each direction.
+
+```bash
+source setup_terminal.sh
+ros2 topic echo /cmd_vel/navigation --field linear.x
+```
+
+Expect up to 0.40 m/s forward and −0.40 m/s in reverse. RPP can slow down
+near obstacles, on bends and when approaching the goal.

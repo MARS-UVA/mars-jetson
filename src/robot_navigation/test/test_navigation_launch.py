@@ -83,10 +83,12 @@ def test_split_parameters_and_command_path(
         autostart=autostart, enable_local_lidar=local_lidar,
         global_planner=planner_choice,
     )
-    expected = SERVERS | {'lifecycle_manager_navigation'}
+    expected = SERVERS | {'lifecycle_manager_navigation', 'navigate_to_region'}
     if local_lidar == 'true':
         expected.add('navigation_cloud_filter')
     assert set(nodes) == expected
+    region = launch_overrides(nodes['navigate_to_region'])
+    assert region['use_sim_time'] is (sim_time == 'true')
 
     for name in SERVERS:
         server = parameters(nodes[name])[name]['ros__parameters']
@@ -97,9 +99,14 @@ def test_split_parameters_and_command_path(
     controller = parameters(nodes['controller_server'])
     planner = parameters(nodes['planner_server'])
     planner_params = planner['planner_server']['ros__parameters']
+    assert 'planner_plugins' not in planner_params
     assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == [
         planner_id]
     assert planner_params[planner_id]['plugin'] == plugin_type
+    if planner_id == 'SmacPlanner':
+        assert planner_params[planner_id]['motion_model_for_search'] == 'REEDS_SHEPP'
+        assert planner_params[planner_id]['reverse_penalty'] == 1.0
+        assert planner_params[planner_id]['cost_penalty'] == 4.0
     if planner_id == 'LazyThetaStar':
         lazy_theta_star = planner_params[planner_id]
         assert lazy_theta_star['interpolation_step'] == 0.05
@@ -118,6 +125,13 @@ def test_split_parameters_and_command_path(
     assert global_map['use_sim_time'] is (sim_time == 'true')
     assert local['global_frame'] == 'odom'
     assert global_map['global_frame'] == 'map'
+    for costmap, source in ((global_map, 'static_layer'), (local, 'voxel_layer')):
+        assert costmap['plugins'] == [source, 'keepout_filter', 'inflation_layer']
+        assert 'keepout_filter' not in costmap.get('filters', [])
+        assert costmap['keepout_filter']['plugin'] == 'nav2_costmap_2d::KeepoutFilter'
+        assert costmap['inflation_layer']['inflation_radius'] == 1.0
+    assert global_map['inflation_layer']['cost_scaling_factor'] == 2.0
+    assert local['inflation_layer']['cost_scaling_factor'] == 9.5
     assert global_map['static_layer']['map_topic'] == '/rtabmap/map'
     expected_sources = 'rgbd_blue rgbd_orange'
     if local_lidar == 'true':
@@ -143,10 +157,31 @@ def test_split_parameters_and_command_path(
     assert set(manager['node_names']) == SERVERS
 
 
+def test_reuse_valid_path_and_replan_before_controller_retry():
+    navigator = expanded_nodes()['bt_navigator']
+    tree = ElementTree.parse(launch_overrides(navigator)['default_nav_to_pose_bt_xml'])
+    retry = tree.find(".//RecoveryNode[@name='ControllerRecovery']")
+    start, recover = retry
+    reset, pipeline = start
+    assert reset.attrib['code'] == 'path_ready := false'
+    assert pipeline.tag == 'PipelineSequence'
+    rate = pipeline.find('RateController')
+    assert float(rate.attrib['hz']) == 1.0
+    reuse, plan = rate.find('Fallback')
+    assert reuse.find('Inverter/GlobalUpdatedGoal') is not None
+    assert reuse.find('ScriptCondition').attrib['code'] == 'path_ready'
+    compute = plan.find('ComputePathToPose')
+    assert compute.attrib['_onSuccess'] == 'path_ready = true'
+    assert compute.attrib['path'] == reuse.find('IsPathValid').attrib['path'] == '{path}'
+    assert pipeline.find('FollowPath').attrib['path'] == '{path}'
+    assert recover.find('WouldAControllerRecoveryHelp') is not None
+    assert recover.find('ClearEntireCostmap').attrib['service_name'].startswith('local_costmap/')
+
+
 PLUGINS = {
     'mppi': 'nav2_mppi_controller::MPPIController',
     'pnt': 'point_and_turn_controller::PointAndTurnController',
-    'rpp': 'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController',
+    'rpp': 'nav2_rotation_shim_controller::RotationShimController',
 }
 
 
@@ -155,7 +190,7 @@ def test_default_controller_is_rpp():
     assert LAUNCH['DEFAULT_CONTROLLER'] == 'rpp'
 
 
-@pytest.mark.parametrize('controller', [None, 'mppi', 'pnt', 'rpp'])
+@pytest.mark.parametrize('controller', [None, *PLUGINS])
 def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
     settings = {} if controller is None else {'controller': controller}
     plugin = PLUGINS[controller or LAUNCH['DEFAULT_CONTROLLER']]
@@ -164,6 +199,7 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
     # The behavior tree calls FollowPath by name, so the name must not change.
     assert server['controller_plugins'] == ['FollowPath']
     assert server['FollowPath']['plugin'] == plugin
+    assert server['controller_frequency'] == (30.0 if plugin == PLUGINS['rpp'] else 20.0)
     assert server['goal_checker']['xy_goal_tolerance'] == 0.20
     assert server['progress_checker']['movement_time_allowance'] == 20.0
     assert server['use_sim_time'] is True
@@ -172,9 +208,18 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
         # RPP reads obstacle distance back out of the inflation curve.
         assert (server['FollowPath']['inflation_cost_scaling_factor']
                 == local['ros__parameters']['inflation_layer']['cost_scaling_factor'])
-        # Follows the planner's reverse segments, so it cannot rotate to heading.
+        # RPP's own heading rotation is disabled so it can follow reverse segments.
         assert server['FollowPath']['allow_reversing'] is True
         assert server['FollowPath']['use_rotate_to_heading'] is False
+        follow = server['FollowPath']
+        assert follow['desired_linear_vel'] == 0.40
+        assert follow['use_velocity_scaled_lookahead_dist'] is False
+        assert follow['lookahead_dist'] == 0.25
+        assert follow['use_collision_detection'] is True
+        assert follow['primary_controller'] == (
+            'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController')
+        assert follow['rotate_to_goal_heading'] is True
+        assert follow['use_path_orientations'] is True
     if plugin == PLUGINS['pnt']:
         follow = server['FollowPath']
         checker = server['goal_checker']
@@ -188,9 +233,10 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
         assert follow['allow_reversing'] is True
 
 
-def test_unknown_controller_is_rejected():
+@pytest.mark.parametrize('controller', ['dwb', 'rpp_rotate'])
+def test_unknown_controller_is_rejected(controller):
     with pytest.raises(RuntimeError, match='controller must be one of'):
-        expanded_nodes(controller='dwb')
+        expanded_nodes(controller=controller)
 
 
 def test_launch_defaults_resolve_installed_configuration():
@@ -200,14 +246,16 @@ def test_launch_defaults_resolve_installed_configuration():
             action.execute(context)
     config = Path(context.launch_configurations['config_dir'])
     assert config.is_dir()
-    assert context.launch_configurations['arena_name'] == ''
+    assert context.launch_configurations['arena_name'] == 'ARENA_NASA'
     assert context.launch_configurations['use_sim_time'] == 'false'
     assert context.launch_configurations['enable_local_lidar'] == 'false'
     assert context.launch_configurations['autostart'] == 'true'
-    assert context.launch_configurations['odom_topic'] == '/rtabmap/icp_odom'
+    assert context.launch_configurations['odom_topic'] == '/ground_truth/odom'
     assert context.launch_configurations['controller'] == LAUNCH['DEFAULT_CONTROLLER']
+    assert context.launch_configurations['global_planner'] == 'smac'
     nodes = expanded_nodes(config_dir=str(config))
-    assert set(nodes) == SERVERS | {'lifecycle_manager_navigation'}
+    assert list(launch_overrides(nodes['planner_server'])['planner_plugins']) == ['SmacPlanner']
+    assert set(nodes) == SERVERS | {'lifecycle_manager_navigation', 'navigate_to_region'}
 
 
 def test_custom_configuration_directory(tmp_path):
@@ -220,16 +268,16 @@ def test_custom_configuration_directory(tmp_path):
     nodes = expanded_nodes(config_dir=str(config))
     planner = parameters(nodes['planner_server'])['planner_server']['ros__parameters']
     assert planner['LazyThetaStar']['smoothing_radius'] == 0.35
-    assert planner['GridBased']['tolerance'] == 0.35
 
 
 @pytest.mark.parametrize('sim_time', ['false', 'true'])
 def test_arena_override(sim_time):
     nodes = expanded_nodes(arena_name='another_arena', use_sim_time=sim_time)
-    arena = parameters(nodes['arena_markers_node'])['arena_markers_node']['ros__parameters']
+    arena = launch_overrides(nodes['arena_markers_node'])
     assert arena['arena_name'] == 'another_arena'
     assert arena['use_sim_time'] is (sim_time == 'true')
-    assert set(nodes) == SERVERS | {'lifecycle_manager_navigation', 'arena_markers_node'}
+    assert set(nodes) == SERVERS | {
+        'lifecycle_manager_navigation', 'navigate_to_region', 'arena_markers_node', 'berm_danger'}
 
 
 def test_empty_arena_omits_markers():

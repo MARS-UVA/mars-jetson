@@ -22,7 +22,7 @@
     <!-- apriltag localization board (start) -->
     <include>
       <uri>model://apriltag_board</uri>
-      <pose>0.05 0.5 0.34 0 1.57 0</pose>
+      <pose>0.05 0.5 0.45 0 1.57 0</pose>
     </include>
 
     <!-- arena frame boundary 
@@ -90,7 +90,7 @@
     <include>
       <uri>model://rock_small</uri>
       <name>rock_small_2</name>
-      <pose>2.8 4.8 0 0 0 1.12</pose>
+      <pose>2.8 4.66 0 0 0 1.12</pose>
     </include>
     
     <!-- Own physics settings to speed up simulation -->
