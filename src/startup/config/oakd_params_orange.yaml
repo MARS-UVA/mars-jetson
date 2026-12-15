@@ -5,14 +5,6 @@
       i_usb_speed: "SUPER"
       i_publish_tf_from_calibration: false
       i_pipeline_auto_calibration_mode: ON_START
-      i_tf_parent_frame: "rear_camera_color_optical_frame"
-      i_tf_cam_pos_x: "0.0"
-      i_tf_cam_pos_y: "0.0"
-      i_tf_cam_pos_z: "0.0"
-      i_tf_cam_roll: "0.0"
-      i_tf_cam_pitch: "0.0"
-      i_tf_cam_yaw: "0.0"
-      i_enable_ir: true
 
     pipeline_gen:
       i_pipeline_type: "RGBD"
