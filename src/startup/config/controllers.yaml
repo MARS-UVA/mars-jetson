@@ -14,8 +14,8 @@ controller_manager:
 base_controller:
   ros__parameters:
     linear.x.has_velocity_limits: true
-    linear.x.max_velocity: 0.80   # Forward speed, m/s
-    linear.x.min_velocity: -0.80 # Reverse speed, m/s
+    linear.x.max_velocity: 3.0   # Forward speed, m/s
+    linear.x.min_velocity: -3.0 # Reverse speed, m/s
 
     angular.z.has_velocity_limits: true
     angular.z.max_velocity: 2.4  # Turning speed, rad/s; matches navigation.
@@ -27,7 +27,7 @@ base_controller:
       - front_right_wheel_joint
       - rear_right_wheel_joint
     wheel_separation: 0.4826
-    wheel_radius: 0.0572  # 14-inch diameter from wheel.stl
+    wheel_radius: 0.1778  # 14-inch diameter from wheel.stl
     base_frame_id: base_link
     # RTAB-Map visual odometry publishes odom -> base_link for this setup.
     # Restore true when using wheel odometry as the TF source.
@@ -35,7 +35,6 @@ base_controller:
     publish_rate: 50.0
     cmd_vel_timeout: 0.5
     use_stamped_vel: false
-    open_loop: true
 
 arm_drum_controller:
   ros__parameters:
