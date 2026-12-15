@@ -231,7 +231,7 @@ def generate_launch_description():
                 plugin='pcl_ros::CropBox',
                 name='rgbd_rear_crop_box_filter',
                 remappings=[
-                    ('/input', '/rgbd_orange/points'),
+                    ('/input', '/rgbd_orange/rgbd/points'),
                     ('/output', '/rgbd_orange/points_no_arm_drum'),
                 ],
                 parameters=[rear_rgbd_cropbox_config]
@@ -261,7 +261,7 @@ def generate_launch_description():
                 plugin='pcl_ros::CropBox',
                 name='rgbd_front_crop_box_filter',
                 remappings=[
-                    ('/input', '/rgbd_blue/points'),
+                    ('/input', '/rgbd_blue/rgbd/points'),
                     ('/output', '/rgbd_blue/points_no_arm_drum'),
                 ],
                 parameters=[front_rgbd_cropbox_config]

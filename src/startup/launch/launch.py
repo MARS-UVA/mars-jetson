@@ -16,7 +16,7 @@ def launch_nav2(context):
     if not IfCondition(LaunchConfiguration('enable_nav2')).evaluate(context):
         return []
     if LaunchConfiguration('robot_backend').perform(context) != 'gazebo':
-        raise RuntimeError('enable_nav2 currently requires robot_backend:=gazebo')
+        return []
     for argument in ('enable_rtabmap', 'enable_rgbd', 'enable_lidar'):
         if not IfCondition(LaunchConfiguration(argument)).evaluate(context):
             raise RuntimeError(f'enable_nav2 requires {argument}:=true')

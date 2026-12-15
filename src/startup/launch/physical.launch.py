@@ -110,6 +110,7 @@ def launch_rtabmap(context):
     remappings = [
         ('odom', '/odom_corrected'),
         ('scan_cloud', '/unilidar/assembled_cloud_filtered'),
+        ('/map', '/rtabmap/map'),
     ]
     if sync_rgbd:
         remappings.append(('rgbd_images', '/rgbd_images'))
@@ -165,7 +166,7 @@ def launch_nav2(context):
         ])),
         launch_arguments={
             'use_sim_time': LaunchConfiguration('use_sim_time', default='false'),
-            'odom_topic': '/odom',
+            'odom_topic': '/odom_corrected',
             'enable_local_lidar': LaunchConfiguration('enable_local_lidar', default='false'),
         }.items(),
     )]
@@ -219,5 +220,6 @@ def generate_launch_description():
         oakds,
         OpaqueFunction(function=launch_rgbd_sync),
         OpaqueFunction(function=launch_rtabmap),
+        OpaqueFunction(function=launch_nav2),
     ])
     return ld
