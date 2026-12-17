@@ -32,9 +32,9 @@ class BrunoDump:
         if now - self.started < self.p['dump_time']:
             command = Command()
             if self.back_selected:
-                command.back_drum = -self.p['dump_speed']
+                command.back_drum = self.p['dump_speed']
             else:
-                command.front_drum = -self.p['dump_speed']
+                command.front_drum = self.p['dump_speed']
             return self.phase, command, False
         return self.phase, Command(), True
 
