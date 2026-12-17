@@ -23,6 +23,13 @@ namespace
 {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
+constexpr auto kTimestampWarning = ctre::phoenix::StatusCode::HwTimestampOutOfSync;
+
+// Phoenix marks the timestamp as unreliable but the signal value is still valid.
+constexpr bool usable_feedback(ctre::phoenix::StatusCode status)
+{
+  return status.IsOK() || status == kTimestampWarning;
+}
 
 double rad_to_turns(double rad) {return rad / kTwoPi;}
 double turns_to_rad(double turns) {return turns * kTwoPi;}
@@ -519,7 +526,7 @@ CallbackReturn CanivoreHardware::on_activate(const rclcpp_lifecycle::State &)
         continue;
       }
       const auto status = m.position_signal->GetStatus();
-      if (!status.IsOK()) {
+      if (!usable_feedback(status)) {
         RCLCPP_ERROR(get_logger(), "Joint '%s': %s CAN ID %d on bus '%s' position: %s",
           m.name.c_str(), m.talon_fx ? "TalonFX" : "Talon FXS", m.can_id, canbus_name_.c_str(),
           status.GetName());
@@ -528,7 +535,7 @@ CallbackReturn CanivoreHardware::on_activate(const rclcpp_lifecycle::State &)
       // These cached statuses are diagnostic only. Position controls activation.
       const auto check = [&](const char * name, p6::BaseStatusSignal * signal) {
           const auto result = signal->GetStatus();
-          if (!result.IsOK()) {
+          if (!result.IsOK() && !(result == kTimestampWarning && wait == kTimestampWarning)) {
             RCLCPP_WARN(get_logger(), "Joint '%s' CAN ID %d %s: %s",
               m.name.c_str(), m.can_id, name, result.GetName());
           }
@@ -633,8 +640,23 @@ return_type CanivoreHardware::read(const rclcpp::Time & time, const rclcpp::Dura
 {
   if (!signals_.empty()) {
     // One call refreshes every signal from every device; much cheaper than one call each.
-    const auto status = p6::BaseStatusSignal::RefreshAll(false, signals_);
-    if (!status.IsOK()) {
+    auto status = p6::BaseStatusSignal::RefreshAll(false, signals_);
+    if (status == kTimestampWarning) {
+      // RefreshAll returns only the first failure. Check for other failures behind it.
+      for (auto * signal : signals_) {
+        const auto result = signal->GetStatus();
+        if (!usable_feedback(result)) {
+          status = result;
+          break;
+        }
+      }
+      if (status == kTimestampWarning) {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
+          "CAN bus '%s': HwTimestampOutOfSync, using feedback with uncertain timing",
+          canbus_name_.c_str());
+      }
+    }
+    if (!usable_feedback(status)) {
       if (!read_error_logged_) {
         RCLCPP_ERROR(get_logger(), "Lost contact with motors on bus '%s': %s",
           canbus_name_.c_str(), status.GetName());

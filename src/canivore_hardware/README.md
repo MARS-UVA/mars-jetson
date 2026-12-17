@@ -111,14 +111,20 @@ means Phoenix can choose any CANivore. It does not identify which adapter was ch
 - Warnings from `SetUpdateFrequencyForAll` or `OptimizeBusUtilization` indicate a problem
   setting up status traffic. The frequency shown at activation is the requested rate.
 - `WaitForAll` reports the elapsed time and result. Check the individual signal errors
-  below it. A non-OK position status on any connected joint blocks activation. Other
-  signal warnings and the aggregate wait result alone do not.
+  below it. A position status other than OK or `HwTimestampOutOfSync` on any connected
+  joint blocks activation. Other signals and the aggregate wait result alone do not.
 - The bus snapshot at activation or configuration failure includes utilization, bus-off
   and transmit-queue-full counts, and receive (REC) and transmit (TEC) error counters.
   If Phoenix cannot read bus status, the log shows the query error instead.
 
 ## Behavior notes
 
+- **Timestamp drift** (`HwTimestampOutOfSync`) means the CANivore timestamp lags the
+  host clock. The plugin uses the feedback value and warns at most once every five
+  seconds during reads. If this warning appears during startup, verify that the log
+  reaches `Activated` and the controller manager stays running. During reads the plugin
+  checks every signal when Phoenix reports timestamp drift so another failure, such as
+  stale feedback, still stops the controller.
 - **Lost contact** while running makes `read()` return an error; the controller manager then
   deactivates the hardware and every motor is set to neutral.
 - **Soft limits without `initial_position`** (talonfx) log a warning: the encoder reads 0
