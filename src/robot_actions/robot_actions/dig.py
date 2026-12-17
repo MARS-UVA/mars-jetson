@@ -43,7 +43,7 @@ class BrunoDig:
             if min(front, back) < p['actuator_extend_length_ground']:
                 return self.phase, Command(
                     front_arm=lower_speed(front), back_arm=lower_speed(back),
-                    front_drum=p['dig_speed'], back_drum=p['dig_speed']), False
+                    front_drum=-p['dig_speed'], back_drum=-p['dig_speed']), False
             self.phase = 'digging'
             self.started = now
 
@@ -52,7 +52,7 @@ class BrunoDig:
                 self.started = now
             if now - self.started < p['dig_time']:
                 return self.phase, Command(
-                    front_drum=p['dig_speed'], back_drum=p['dig_speed']), False
+                    front_drum=-p['dig_speed'], back_drum=-p['dig_speed']), False
             self.phase = 'raising'
             return self.phase, Command(), False
 
