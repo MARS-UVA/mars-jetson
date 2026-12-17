@@ -6,6 +6,7 @@
 #include <numbers>
 #include <set>
 #include <stdexcept>
+#include <thread>
 
 #include <ctre/phoenix6/unmanaged/Unmanaged.hpp>
 
@@ -51,6 +52,27 @@ void log_bus_status(const rclcpp::Logger & logger, const p6::CANBus & bus)
   RCLCPP_INFO(logger,
     "CAN bus utilization %.1f%%, bus off count %u, TX full count %u, REC %u, TEC %u",
     100.0 * state.BusUtilization, state.BusOffCount, state.TxFullCount, state.REC, state.TEC);
+}
+
+// Only used during on_configure, before the control loop starts.
+template<typename Device, typename Config>
+auto apply_configuration(
+  Device & device, Config & config, const rclcpp::Logger & logger,
+  const std::string & joint, int can_id)
+{
+  constexpr int max_attempts = 3;
+  constexpr auto delay = std::chrono::milliseconds{100};
+  auto status = device.GetConfigurator().Apply(config);
+  for (int attempt = 2; attempt <= max_attempts && status == ctre::phoenix::StatusCode::TxFailed;
+    ++attempt)
+  {
+    RCLCPP_WARN(logger,
+      "Joint '%s' CAN ID %d: %s, retrying configuration (attempt %d/%d) in %d ms",
+      joint.c_str(), can_id, status.GetName(), attempt, max_attempts, static_cast<int>(delay.count()));
+    std::this_thread::sleep_for(delay);
+    status = device.GetConfigurator().Apply(config);
+  }
+  return status;
 }
 
 // ---- Parameter helpers. URDF params are always strings; these parse them with defaults. ----
@@ -418,7 +440,7 @@ bool CanivoreHardware::configure_talon_fx(JointMotor & m)
     config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = units::turn_t{rad_to_turns(*m.min_position)};
   }
 
-  const auto status = m.talon_fx->GetConfigurator().Apply(config);
+  const auto status = apply_configuration(*m.talon_fx, config, get_logger(), m.name, m.can_id);
   if (!status.IsOK()) {
     RCLCPP_ERROR(get_logger(),
       "Joint '%s': could not configure TalonFX CAN ID %d on bus '%s': %s. "
@@ -474,7 +496,7 @@ bool CanivoreHardware::configure_talon_fxs(JointMotor & m)
       p6::signals::ExternalFeedbackSensorSourceValue::PulseWidth;
   }
 
-  const auto status = m.talon_fxs->GetConfigurator().Apply(config);
+  const auto status = apply_configuration(*m.talon_fxs, config, get_logger(), m.name, m.can_id);
   if (!status.IsOK()) {
     RCLCPP_ERROR(get_logger(),
       "Joint '%s': could not configure Talon FXS CAN ID %d on bus '%s': %s. "

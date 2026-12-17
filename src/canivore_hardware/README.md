@@ -106,6 +106,10 @@ With the four wheel IDs configured and the remaining joints set to `-1`, expect 
 configuration times, a wait for 20 signals, and `Activated`. The bus selector `*`
 means Phoenix can choose any CANivore. It does not identify which adapter was chosen.
 
+- If a TalonFX or Talon FXS configuration write returns `TxFailed`, the plugin waits
+  100 ms before each retry, up to three attempts total. Look for `attempt 2/3` or
+  `attempt 3/3` followed by `Configured joint` on recovery. Other configuration
+  errors stop startup immediately. The per-attempt Phoenix timeout is unchanged.
 - If configuration stops at a joint, check its CAN ID and Phoenix error. The next
   line reports bus status if available.
 - Warnings from `SetUpdateFrequencyForAll` or `OptimizeBusUtilization` indicate a problem
