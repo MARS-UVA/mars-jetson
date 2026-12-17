@@ -23,7 +23,7 @@ joints:
   front_left_wheel_joint:
     can_id: 38
     gear_ratio: 125.0
-    inverted: false
+    inverted: true
     neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
@@ -34,7 +34,7 @@ joints:
   front_right_wheel_joint:
     can_id: 36
     gear_ratio: 125.0
-    inverted: false
+    inverted: true
     neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
@@ -45,7 +45,7 @@ joints:
   rear_left_wheel_joint:
     can_id: 13
     gear_ratio: 125.0
-    inverted: false
+    inverted: true
     neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
@@ -56,7 +56,7 @@ joints:
   rear_right_wheel_joint:
     can_id: 37
     gear_ratio: 125.0
-    inverted: false
+    inverted: true
     neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
