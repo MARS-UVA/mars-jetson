@@ -21,6 +21,29 @@
     <origin xyz="0 0 0" rpy="0 0 ${pi / 2}" />
   </joint>
 
+  <xacro:property name="physical_l2" value="${'$(arg robot_backend)' in ('serial', 'canivore')}" />
+  <joint name="unilidar_joint" type="fixed">
+    <parent link="frame_assembly"/>
+    <child link="unilidar_link"/>
+    <!-- Inverted L2, cable 22.5 degrees right of blue. Sensor +X is opposite
+         the cable. The CAD frame already contributes 90 degrees of yaw. -->
+    <origin xyz="0 0 0.55" rpy="${pi if physical_l2 else 0} 0 ${(1 if physical_l2 else -1) * 3 * pi / 8}"/>
+  </joint>
+  <xacro:if value="${physical_l2}">
+    <link name="unilidar_lidar"/>
+    <joint name="unilidar_cloud_joint" type="fixed">
+      <parent link="unilidar_link"/>
+      <child link="unilidar_lidar"/>
+    </joint>
+    <!-- Unitree L2 SDK: IMU origin in point cloud coordinates, axes parallel. -->
+    <link name="unilidar_imu"/>
+    <joint name="unilidar_imu_joint" type="fixed">
+      <parent link="unilidar_lidar"/>
+      <child link="unilidar_imu"/>
+      <origin xyz="-0.007698 -0.014655 0.00667"/>
+    </joint>
+  </xacro:if>
+
   <xacro:include filename="$(find startup)/urdf/robot/urdf/ros2_control.urdf.xacro" />
 
   <xacro:robot_ros2_control robot_backend="$(arg robot_backend)" serial_port="$(arg serial_port)"

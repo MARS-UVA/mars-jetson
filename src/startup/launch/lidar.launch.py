@@ -14,6 +14,8 @@ def generate_launch_description():
         executable='unitree_lidar_ros2_node',
         name='unitree_lidar_ros2_node',
         output='screen',
+        # The URDF owns the fixed IMU and cloud frames on the shared TF tree.
+        remappings=[('/tf', '/unilidar/driver_tf')],
         parameters= [
                 
                 {'initialize_type': 2},
@@ -67,26 +69,8 @@ def generate_launch_description():
         }.items(),
     )
 
-    static_transform_publisher = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='base_to_lidar_tf',
-        output='screen',
-        arguments=[
-            '--x', '0.0',
-            '--y', '0.0',
-            '--z', '0.0',
-            '--roll', '0.0',
-            '--pitch', '0.0',
-            '--yaw', '0.0',
-            '--frame-id', 'unilidar_link',
-            '--child-frame-id', 'unilidar_imu_initial',
-        ],
-    )
-
     return LaunchDescription([
         unitree_lidar,
         point_lio_launch,
         point_cloud_assembler,
-        static_transform_publisher,
     ])

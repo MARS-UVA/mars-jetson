@@ -8,6 +8,26 @@ The four wheels default to `inverted: false` in [canivore.yaml](config/canivore.
 During a coordinated hardware check, verify that positive linear X drives toward
 the blue drums and positive angular Z turns left when facing blue.
 
+## Hardware L2 mount
+
+On `canivore` and `serial`, the L2 hangs upside down. Looking down with blue
+forward, the four mounting screws form a + and the cable outlet points 22.5°
+right of blue. The cloud's +X axis points away from the outlet, giving 157.5°
+yaw and 180° roll in `base_link`. The existing 0.55 m height is an estimate.
+See the [Unitree mounting drawing](https://oss-global-cdn.unitree.com/static/Unitree%204D%20LiDAR%20L2%20User%20Manual.pdf#page=10)
+and [IMU offset](../unilidar_sdk2/README.md#2-coordinate-system-definition).
+
+The robot state publisher owns the fixed `unilidar_lidar` and `unilidar_imu`
+frames on `/tf_static`. The Unitree driver's dynamic transforms are isolated
+on `/unilidar/driver_tf`. The cloud and IMU topics are unchanged.
+
+After building and sourcing the workspace, run
+`python3 -m pytest -q src/startup/test/test_lidar_mount.py` without hardware.
+Expect four passes. During hardware bringup, run
+`ros2 run tf2_ros tf2_echo base_link unilidar_lidar` and check for a fixed
+roll of ±180°, pitch of 0° and yaw of 157.5°. In RViz with fixed frame
+`base_link`, a target directly toward blue should appear along +X.
+
 ## Hardware RTAB-Map database
 
 On `serial` and `canivore`, each launch with `enable_rtabmap:=true` starts a

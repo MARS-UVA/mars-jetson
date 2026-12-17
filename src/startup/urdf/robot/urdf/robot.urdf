@@ -449,11 +449,6 @@
       </geometry>
     </collision>
   </link>
-  <joint name="unilidar_joint" type="fixed">
-    <origin xyz="0 0 0.55" rpy="0 0 ${-2 * pi * 67.5 / 360}"/>
-    <parent link="frame_assembly"/>
-    <child link="unilidar_link"/>
-  </joint>
 
   <link name="rear_camera_link">
     <inertial>
