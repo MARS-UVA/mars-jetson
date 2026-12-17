@@ -425,12 +425,91 @@ def test_standalone_deadline_cancels_child_and_aborts(system):
     assert response.result.outcome == 'TIME_LIMIT_REACHED'
 
 
-def test_unconfigured_full_auto_is_rejected_before_work(system):
-    s = system
+def publish_full_auto_approaches(s, *, include_start=True):
+    """Give the manager distinct survey poses for both return legs."""
+    excavation = Marker(ns='Excavation approach', type=Marker.ARROW)
+    excavation.header.frame_id = 'map'
+    excavation.pose.position = Point(x=2.5, y=3.875)
+    excavation.pose.orientation.z = 1.0
+    excavation.pose.orientation.w = 0.0
+    start = Marker(ns='Start approach', type=Marker.ARROW)
+    start.header.frame_id = 'map'
+    start.pose.position = Point(x=1.5, y=1.0)
+    start.pose.orientation.z = math.sqrt(0.5)
+    start.pose.orientation.w = math.sqrt(0.5)
+    s.marker_pub.publish(MarkerArray(markers=[excavation, start] if include_start else [excavation]))
+    s.until(lambda: s.manager.arena_markers.excavation_goal() is not None)
+    if include_start:
+        s.until(lambda: s.manager.arena_markers.start_goal() is not None)
+
+
+def test_full_auto_requires_start_approach_before_work(berm_system):
+    s = berm_system
     clear(s)
+    publish_full_auto_approaches(s, include_start=False)
     assert not s.send('full_auto').accepted
     assert not s.manager.busy
     assert not any(routine.goal for routine in s.routines.values())
+
+
+@pytest.mark.parametrize('fail_start', [False, True])
+def test_full_auto_visits_start_between_digs_and_stops_at_third_dump(berm_system, fail_start):
+    s = berm_system
+    clear(s)
+    publish_full_auto_approaches(s)
+    goal = s.send('full_auto', limit=60.0, routine_index=0)
+    assert goal.accepted
+    seen = {}
+
+    def finish(name, **kwargs):
+        routine = s.routines[name]
+        s.until(lambda: routine.goal is not None and routine.goal is not seen.get(name))
+        seen[name] = routine.goal
+        request = routine.request
+        routine.finish(**kwargs)
+        return request
+
+    def at(x, y, **kwargs):
+        request = finish('region', **kwargs)
+        assert request.target_pose.pose.position.x == pytest.approx(x)
+        assert request.target_pose.pose.position.y == pytest.approx(y)
+        assert request.tolerance.require_heading
+        assert abs(request.target_pose.pose.orientation.w) == pytest.approx(1.0)
+
+    spin_result = Spin.Result(outcome='SUCCEEDED')
+    for cycle in range(3):
+        assert finish(ManageRobot.Goal.DIG).index == 0
+        assert finish('raise_arms').height == pytest.approx(1.0)
+        assert finish('region').target_pose.pose.position.y == pytest.approx(2.40)
+        assert finish('spin', result=spin_result).angle == pytest.approx(-math.pi / 2)
+        assert finish('drive_straight').target_y == pytest.approx(0.90)
+        assert finish('raise_arms').height == pytest.approx(0.40)
+        assert finish('spin', result=spin_result).angle == pytest.approx(0.0)
+        request = finish('empty_drums')
+        assert request.front_drum and request.back_drum
+        assert finish('spin', result=spin_result).angle == pytest.approx(-math.pi / 2)
+        if cycle == 2:
+            break
+        assert finish('drive_straight').target_y == pytest.approx(2.40)
+        at(2.5, 3.875)
+        if fail_start:
+            at(1.5, 1.0, success=False, result=NavigateToRegion.Result(outcome='NO_VALID_PATH'))
+            response = result(s, goal)
+            assert response.status == GoalStatus.STATUS_ABORTED
+            assert response.result.outcome == 'PLANNING_FAILED'
+            assert response.result.completed_cycles == 1
+            assert s.routines[ManageRobot.Goal.DIG].goal is seen[ManageRobot.Goal.DIG]
+            return
+        at(1.5, 1.0)
+        at(2.5, 3.875)
+
+    response = result(s, goal)
+    assert response.status == GoalStatus.STATUS_SUCCEEDED
+    assert response.result.outcome == 'EARLY_DUMP_SUCCESS'
+    assert response.result.completed_cycles == 3
+    assert s.routines['drive_straight'].goal is seen['drive_straight']
+    assert s.routines['region'].goal is seen['region']
+    assert s.berm_requests == [True, False, True, False, True, False, True]
 
 
 def test_twist_mux_lock_timeout_blocks_drive_when_manager_disappears(system):

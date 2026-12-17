@@ -347,12 +347,30 @@ expect Bruno at `(2.5, 3.875)` in `map` with orange toward −X and blue toward
 +X. Only successful arrival returns `EXCAVATION_REACHED`. A failed return
 aborts the mission even after a successful dump.
 
+### Three-cycle Bruno full auto
+
+In Gazebo, start at the excavation approach and wait for the same markers
+as `bruno_one_cycle`, plus `Start approach`. After clearing the software
+E-stop, send the full-auto goal from a sourced terminal.
+
+```bash
+ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot \
+  '{operation: 3, machine_name: full_auto, routine_index: 0, time_limit_sec: 600.0}' --feedback
+```
+
+The first two dumps are followed by berm exit, excavation approach, Start
+approach, and a return to excavation for the next dig. The Start goal uses
+the same orange-facing orientation as the excavation return goal. With
+the third successful `BrunoEarlyDump`, the routine ends inside the berm,
+restores the berm obstacle, and reports `EARLY_DUMP_SUCCESS` with
+`completed_cycles: 3`. A failed leg or deadline aborts the run.
+The Start approach in the bundled layout is a placeholder. Verify its
+location before a hardware trial.
+
 ### Other manager commands
 
 ```bash
 ros2 service call /robot_state/estop std_srvs/srv/SetBool '{data: false}'
-# Full excavation loop (currently rejected: excavation destination is not configured)
-ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: full_auto, time_limit_sec: 600.0}' --feedback
 # One dig / traverse / dump, using the published arena markers.
 ros2 action send_goal /manage_robot autonomy_msgs/action/ManageRobot '{operation: 3, machine_name: dig_traverse_dump, routine_index: 0, time_limit_sec: 120.0}' --feedback
 # Short startup sequence instead

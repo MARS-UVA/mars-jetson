@@ -4,8 +4,9 @@ from collections import deque
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from robot_super_intelligence.machine import Machine
 from robot_super_intelligence.machine_runner import MachineRunner
-from robot_super_intelligence.machines import FullAutoMachine, RunStartMachine
+from robot_super_intelligence.machines import RunStartMachine
 from robot_super_intelligence.outcomes import Outcome
 from robot_super_intelligence.states import RunEnd, RunStart, TraverseToConstruction
 
@@ -96,21 +97,20 @@ def test_late_callback_after_cancel_is_ignored():
 
 
 def test_immediate_loop_does_not_recurse():
-    from robot_super_intelligence.states import DumpMaterial, Excavate, TraverseToExcavation
-    states = {RunStart: State(Outcome.START_SUCCESS),
-              TraverseToConstruction: State(Outcome.CONSTRUCTION_REACHED),
-              DumpMaterial: State(Outcome.DUMP_SUCCESS),
-              TraverseToExcavation: State(Outcome.EXCAVATION_REACHED),
-              Excavate: State(Outcome.EXCAVATE_SUCCESS),
-              RunEnd: State(Outcome.RUN_END)}
+    class ImmediateLoop(Machine):
+        initial_state = RunStart
+        end_state = RunEnd
+        transitions = {(RunStart, Outcome.START_SUCCESS): RunStart}
+
+    states = {RunStart: State(Outcome.START_SUCCESS), RunEnd: State(Outcome.RUN_END)}
     executor = Executor()
     node = SimpleNamespace(executor=executor, get_logger=lambda: Mock())
-    runner = MachineRunner(node, FullAutoMachine(10, states), Mock(), Mock())
+    runner = MachineRunner(node, ImmediateLoop(10, states), Mock(), Mock())
     completed = Mock()
     runner.start(completed)
     for _ in range(5000):
         executor.step()
-    assert runner.machine.completed_cycles > 100
+    assert runner.generation > 100
     completed.assert_not_called()
     runner.stop(Outcome.TIME_LIMIT_REACHED)
     executor.drain()
