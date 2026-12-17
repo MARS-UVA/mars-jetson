@@ -102,7 +102,7 @@ def test_lidar_mapping_uses_ground_truth_and_tag_corrections(rgbd):
         config = config_path.read_text()
         assert 'Marker\\Priors = ' in config
         assert 'Optimizer\\PriorsIgnored = false' in config
-        assert mapping['tag_topic'] == '/detections'
+        assert mapping['tag_topic'] == '~/unused_tag_detections'
         assert mapping['publish_tf_map'] == 'true'
         assert mapping['publish_tf_odom'] == 'false'
         assert mapping['odom_topic'] == '/ground_truth/odom'

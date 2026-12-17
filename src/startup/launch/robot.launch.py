@@ -332,27 +332,48 @@ def generate_launch_description():
     #     ]
     # )
     
-    apriltag = Node(
+    apriltag_config = os.path.join(
+        get_package_share_directory('startup'), 'config', 'apriltag.yaml')
+    apriltag_blue = Node(
         package='apriltag_ros',
         executable='apriltag_node',
         name='apriltag_node',
         remappings=[
-            ('image_rect', '/rgbd_blue/rgb/image_raw'),
-            ('camera_info', '/rgbd_blue/rgb/camera_info'),
+            ('image_rect', IfElseSubstitution(
+                in_gazebo, if_value='/rgbd_blue/color/image_raw',
+                else_value='/rgbd_blue/rgb/image_raw')),
+            ('camera_info', IfElseSubstitution(
+                in_gazebo, if_value='/rgbd_blue/camera_info',
+                else_value='/rgbd_blue/rgb/camera_info')),
             ('/detections', '/apriltag/detections'),
         ],
         parameters=[
-            os.path.join(get_package_share_directory('startup'), 'config', 'apriltag.yaml'),
-            {
-                'use_sim_time': ParameterValue(PythonExpression([
-                    "'", LaunchConfiguration('robot_backend', default='serial'),
-                    "' == 'gazebo'",
-                ]), value_type=bool),
-            },
+            apriltag_config,
+            {'use_sim_time': ParameterValue(in_gazebo, value_type=bool)},
         ],
-        output='screen'
+        output='screen',
     )
-    
+
+    apriltag_orange = Node(
+        package='apriltag_ros',
+        executable='apriltag_node',
+        name='apriltag_orange',
+        remappings=[
+            ('image_rect', IfElseSubstitution(
+                in_gazebo, if_value='/rgbd_orange/color/image_raw',
+                else_value='/rgbd_orange/rgb/image_raw')),
+            ('camera_info', IfElseSubstitution(
+                in_gazebo, if_value='/rgbd_orange/camera_info',
+                else_value='/rgbd_orange/rgb/camera_info')),
+            ('/detections', '/apriltag/detections'),
+        ],
+        parameters=[
+            apriltag_config,
+            {'use_sim_time': ParameterValue(in_gazebo, value_type=bool)},
+        ],
+        output='screen',
+    )
+
     apriltaggate = Node(
         
         package='robot_perception',
@@ -433,7 +454,8 @@ def generate_launch_description():
         state_manager,
         gstreamer,
         twist_stamper,
-        apriltag,
+        apriltag_blue,
+        apriltag_orange,
         apriltaggate,
         apriltaggateclient,
         apriltaggatetrigger,

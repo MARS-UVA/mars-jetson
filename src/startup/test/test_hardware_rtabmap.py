@@ -71,3 +71,10 @@ def test_explicit_database_is_preserved(filename, tmp_path, monkeypatch):
     params = mapper_parameters(robot_backend='canivore', rtabmap_database_path=path)
     assert params['database_path'] == path
     assert params['delete_db_on_start'] is False
+
+
+def test_only_gated_tags_reach_mapper():
+    mapper, _ = hardware_mapper(robot_backend='canivore')
+    remaps = dict(mapper.expanded_remapping_rules)
+    assert remaps['apriltag/detections'] == '/detections'
+    assert remaps['tag_detections'] == '~/unused_tag_detections'

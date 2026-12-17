@@ -8,6 +8,7 @@
   <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
+  <depend>apriltag_msgs</depend>
   <depend>robot_perception_interfaces</depend>
 
   <test_depend>ament_copyright</test_depend>

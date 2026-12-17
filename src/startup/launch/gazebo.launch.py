@@ -195,7 +195,8 @@ def launch_rtabmap(context):
             'odom_topic': '/ground_truth/odom',
             'rtabmap_args': rtabmap_args,
             'cfg': marker_config_path,
-            'tag_topic': '/detections', 
+            # Upstream tag_topic only remaps the deprecated input. Keep it private.
+            'tag_topic': '~/unused_tag_detections',
             'tag_linear_variance': '0.0025',
             'tag_angular_variance': '0.01',
             'rgb_topic': '/rgbd_blue/color/image_raw',
@@ -392,7 +393,11 @@ def generate_launch_description():
             description='Choose the Gazebo world to load (arena_nasa.world, arena_nasa_copy.world, arena_nasa_copy2.world, or arena_nasa_copy3.world)',
         ),
         OpaqueFunction(function=launch_rgbd_sync),
-        OpaqueFunction(function=launch_rtabmap),
+        GroupAction(actions=[
+            # RTAB-Map's current input must consume only AprilTagGate output.
+            SetRemap(src='apriltag/detections', dst='/detections'),
+            OpaqueFunction(function=launch_rtabmap),
+        ]),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(PathJoinSubstitution([
                 FindPackageShare('startup'), 'launch', 'rgbd_sim.launch.py',

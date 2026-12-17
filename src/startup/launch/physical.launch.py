@@ -177,7 +177,9 @@ def launch_rtabmap(context):
         ('odom', '/odom_corrected'),
         ('scan_cloud', '/unilidar/assembled_cloud'),
         ('/map', '/rtabmap/map'),
-        ('tag_detections' ,'/detections')
+        # Remap the active input so raw camera arrays cannot bypass AprilTagGate.
+        ('apriltag/detections', '/detections'),
+        ('tag_detections', '~/unused_tag_detections'),
     ]
     if sync_rgbd:
         remappings.append(('rgbd_images', '/rgbd_images'))

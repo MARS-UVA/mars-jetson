@@ -3,6 +3,18 @@
 For navigation goals on the RTAB-Map map, see [Optional Nav2 navigation](NAVIGATION.md).
 
 
+## AprilTag corrections from either camera
+
+`robot.launch.py` starts `apriltag_node` for blue and `apriltag_orange` for
+orange. Both use `config/apriltag.yaml` and publish raw observations on
+`/apriltag/detections`. Hardware and Gazebo route RTAB-Map's AprilTag input
+to the gated `/detections` topic. The deprecated `tag_detections` input is
+remapped to an unused private topic to prevent a second input path.
+
+To anchor the map, show either camera a surveyed tag and
+[open the gate](../robot_perception/README.md). The trigger duration controls
+when new batches can start. Each batch needs 100 nonempty camera messages.
+
 ## Hardware L2 mount
 
 On `canivore` and `serial`, the L2 hangs upside down. Looking down with blue
@@ -279,7 +291,7 @@ radians. Keep the default `pose_estimation_method:=pnp` in `apriltag_ros`.
 The launch enables RTAB-Map prior optimization and uses its g2o optimizer.
 AprilTag observations still have finite uncertainty. The map is anchored when
 RTAB-Map processes a detection of one of these tags; ground-truth odometry then
-tracks relative motion as usual. Keep a board tag in view during startup so the
+tracks relative motion as usual. Open the gate and keep a board tag in view so the
 initial graph can acquire its global anchor. These
 defaults apply to the bundled NASA world; change `rtabmap_marker_priors` when
 using tags at different positions.
@@ -287,7 +299,7 @@ using tags at different positions.
 The default optimizer setting requires an RTAB-Map build with g2o support. For
 a build with GTSAM instead, pass `rtabmap_optimizer_strategy:=2`. The launch
 rejects malformed priors; it requires unique positive tag IDs and six finite
-pose values per ID. The AprilTag node follows the selected backend clock so its
+pose values per ID. Both AprilTag nodes follow the selected backend clock so their
 detection timestamps can be transformed against TF.
 
 Teleoperation uses `turn_speed_scale: 2.0` to double commanded turning speed.

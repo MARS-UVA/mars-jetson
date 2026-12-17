@@ -44,6 +44,7 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>
   <exec_depend>robot_perception_interfaces</exec_depend>
+  <exec_depend>robot_perception</exec_depend>
   <exec_depend>serial_msgs</exec_depend>
   <exec_depend>point_lio</exec_depend>
   <exec_depend>robot_odometry</exec_depend>

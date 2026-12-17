@@ -1,5 +1,6 @@
-apriltag_node:
+/**:
   ros__parameters:
+    qos_profile: sensor_data
     family: "36h11" # yoinked from startup/models
     size: 0.136 # similarly snatched
     pose_estimation_method: "pnp" # Surveyed priors use this estimator's frame convention.
