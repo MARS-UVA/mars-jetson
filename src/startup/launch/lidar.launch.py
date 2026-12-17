@@ -33,7 +33,8 @@ def lidar_cropbox_container():
             crop('rear_arm_link', 'rear_arm_link', 'cloud_no_rear_arm',
                  'cloud_no_rear_arm_link'),
             crop('body', 'main_body', 'cloud_no_rear_arm_link', 'cloud_no_body'),
-            crop('footprint', 'footprint', 'cloud_no_body', 'assembled_cloud_filtered'),
+            crop('footprint', 'footprint', 'cloud_no_body', 'cloud_no_footprint'),
+            crop('side', 'side', 'cloud_no_footprint', 'assembled_cloud_filtered'),
         ],
     )
 

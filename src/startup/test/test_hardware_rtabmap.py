@@ -40,16 +40,20 @@ def test_mapper_uses_filtered_lidar(backend):
         '/unilidar/assembled_cloud_filtered')
 
 
-def test_footprint_crop_keeps_floor_and_clearance_margin():
-    """Check low returns near the drums and points just outside the physical envelope."""
-    config = LAUNCH.parent / 'config' / 'cropboxes' / 'footprint_cropbox.yaml'
-    box = yaml.safe_load(config.read_text())['footprint_crop_box_filter']['ros__parameters']
+def crop_removes(name, x, y, z):
+    """Check a base_link point against a negative crop box."""
+    config = LAUNCH.parent / 'config' / 'cropboxes' / f'{name}_cropbox.yaml'
+    box = yaml.safe_load(config.read_text())[f'{name}_crop_box_filter']['ros__parameters']
     assert box['input_frame'] == 'base_link'
     assert box['negative'] is True
+    return all(box[f'min_{axis}'] <= value <= box[f'max_{axis}']
+               for axis, value in zip('xyz', (x, y, z)))
 
+
+def test_footprint_crop_keeps_floor_and_clearance_margin():
+    """Check the footprint stage independently of the wider side crop."""
     def removed(x, y, z):
-        return all(box[f'min_{axis}'] <= value <= box[f'max_{axis}']
-                   for axis, value in zip('xyz', (x, y, z)))
+        return crop_removes('footprint', x, y, z)
 
     for sign in (-1, 1):
         assert removed(sign * 0.55, sign * 0.34, -0.036)
@@ -57,6 +61,18 @@ def test_footprint_crop_keeps_floor_and_clearance_margin():
         assert not removed(0, sign * 0.36, -0.036)
     assert not removed(0.55, 0, -0.127)
     assert not removed(0.55, 0, 0.01)
+
+
+def test_side_crop_removes_low_returns_only_beside_chassis():
+    """Cover both recorded side clusters and the edges of the exclusion region."""
+    assert crop_removes('side', -0.071, -0.475, -0.040)
+    assert crop_removes('side', 0.036, 0.562, -0.028)
+    for sign in (-1, 1):
+        assert crop_removes('side', sign * 0.33, sign * 0.65, 0.06)
+        assert not crop_removes('side', sign * 0.34, 0.5, 0)
+        assert not crop_removes('side', 0, sign * 0.66, 0)
+        assert not crop_removes('side', 0, sign * 0.5, -0.127)
+        assert not crop_removes('side', 0, sign * 0.5, 0.061)
 
 
 @pytest.mark.parametrize('backend', ['serial', 'canivore'])

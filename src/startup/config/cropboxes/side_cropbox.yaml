@@ -1,0 +1,12 @@
+side_crop_box_filter:
+  ros__parameters:
+    input_frame: "base_link"
+    negative: true
+    keep_organized: false
+    # Low returns beside the chassis. Keep the nominal floor at -0.127 m.
+    min_x: -0.33
+    max_x: 0.33
+    min_y: -0.65
+    max_y: 0.65
+    min_z: -0.09
+    max_z: 0.06

@@ -142,20 +142,26 @@ Expect three components per camera and continuous updates near the raw cloud rat
 In RViz, compare each raw and filtered cloud in `base_link`. Confirm that
 the arms disappear while an obstacle beyond each drum remains visible.
 
-The hardware LiDAR launch passes `/unilidar/assembled_cloud` through six
+The hardware LiDAR launch passes `/unilidar/assembled_cloud` through seven
 `pcl_ros::CropBox` components. The first five remove the front and rear
-arms, their links and the chassis using TF. The last filter takes
+arms, their links and the chassis using TF. The footprint filter takes
 `/unilidar/cloud_no_body` and removes points within X ±0.808 m, Y ±0.356 m
 and Z −0.09 to 0 m in `base_link`. This fixed box follows the full range of
 arm travel, so it can also hide low objects under a raised drum. It leaves
-the nominal floor and Nav2's clearance margin outside the box. RTAB-Map reads
+the nominal floor outside the box.
+
+The final filter takes `/unilidar/cloud_no_footprint` and removes low returns
+beside the chassis within X ±0.33 m, Y ±0.65 m and Z −0.09 to +0.06 m in
+`base_link`. This also hides real objects up to about 19 cm above the
+nominal floor within that region. RTAB-Map reads
 `/unilidar/assembled_cloud_filtered` (`sensor_msgs/msg/PointCloud2`).
 Point-LIO continues to use the raw cloud.
 
-With the robot stationary, check `ros2 component list` for six filters in
-`/lidar_cropbox_container`. Compare `/unilidar/cloud_no_body` and
+With the robot stationary, check `ros2 component list` for seven filters in
+`/lidar_cropbox_container`. Compare `/unilidar/cloud_no_footprint` and
 `/unilidar/assembled_cloud_filtered` in RViz with fixed frame
-`base_link`. Confirm robot returns disappear and nearby obstacles remain.
+`base_link`. Confirm the low side clusters disappear and returns beyond
+65 cm to either side remain.
 With disconnected actuators, check the displayed arm poses against the
 physical arms because the CANivore backend estimates their positions.
 
