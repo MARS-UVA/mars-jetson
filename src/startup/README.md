@@ -67,6 +67,23 @@ blue-forward travel gives positive local X velocity, and a left turn increases y
 
 ## Hardware OAK-D cameras
 
+Both OAK-D cameras point 30° below horizontal on `canivore` and `serial`.
+The generated robot description uses 15° for Gazebo and mock. Expand
+`urdf/robot/urdf/robot.urdf.xacro` to select the backend's camera tilt.
+
+After restarting the hardware launch, check each transform in a sourced
+terminal. Stop each command with Ctrl+C after the matrix appears.
+
+```bash
+ros2 run tf2_ros tf2_echo base_link rgbd_blue_rgb_camera_optical_frame
+ros2 run tf2_ros tf2_echo base_link rgbd_orange_rgb_camera_optical_frame
+```
+
+The first three entries of the matrix's third column give the viewing
+direction in `base_link`. Expect approximately `(0.866, 0, -0.500)` for blue
+and `(-0.866, 0, -0.500)` for orange. On level ground, check both filtered
+clouds in RViz for a flat floor in front of and behind the robot.
+
 Both hardware cameras request 512×320 at 15 Hz for RGB and 30 Hz for the
 left and right monochrome inputs and stereo depth. The settings live in
 `config/oakd_params_blue.yaml` and
