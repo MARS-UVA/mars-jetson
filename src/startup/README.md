@@ -67,6 +67,18 @@ blue-forward travel gives positive local X velocity, and a left turn increases y
 
 ## Hardware obstacle mapping
 
+The hardware LiDAR launch passes `/unilidar/assembled_cloud` through five
+`pcl_ros::CropBox` components. The boxes in `config/cropboxes` remove the
+front and rear arms, their links and the chassis using TF. RTAB-Map reads
+`/unilidar/assembled_cloud_filtered` (`sensor_msgs/msg/PointCloud2`).
+Point-LIO continues to use the raw cloud.
+
+With the robot stationary, check `ros2 component list` for five filters in
+`/lidar_cropbox_container`. Compare both clouds in RViz with fixed frame
+`base_link`. Confirm robot returns disappear and nearby obstacles remain.
+With disconnected actuators, check the displayed arm poses against the
+physical arms because the CANivore backend estimates their positions.
+
 On `canivore` and `serial`, RTAB-Map evaluates ground height relative to
 `base_link`. The wheel bottoms are at Z = −0.127 m. The ground limit of
 −0.08 m leaves 4.7 cm above a level floor. Surface normals and clustering

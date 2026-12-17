@@ -34,6 +34,13 @@ def mapper_parameters(**settings):
 
 
 @pytest.mark.parametrize('backend', ['serial', 'canivore'])
+def test_mapper_uses_filtered_lidar(backend):
+    mapper, _ = hardware_mapper(robot_backend=backend)
+    assert dict(mapper.expanded_remapping_rules)['scan_cloud'] == (
+        '/unilidar/assembled_cloud_filtered')
+
+
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
 def test_ground_limit_relative_to_wheels(backend):
     mapper, context = hardware_mapper(robot_backend=backend)
     args = []

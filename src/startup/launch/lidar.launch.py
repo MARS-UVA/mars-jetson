@@ -3,7 +3,39 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 from launch import LaunchDescription
-from launch_ros.actions import Node
+from launch_ros.actions import ComposableNodeContainer, Node
+from launch_ros.descriptions import ComposableNode
+
+
+def lidar_cropbox_container():
+    """Remove robot returns from the assembled hardware cloud before mapping."""
+    def crop(name, config, source, destination):
+        return ComposableNode(
+            package='pcl_ros',
+            plugin='pcl_ros::CropBox',
+            name=name + '_crop_box_filter',
+            parameters=[PathJoinSubstitution([
+                FindPackageShare('startup'), 'config', 'cropboxes', config + '_cropbox.yaml',
+            ])],
+            remappings=[('input', '/unilidar/' + source), ('output', '/unilidar/' + destination)],
+        )
+
+    return ComposableNodeContainer(
+        name='lidar_cropbox_container',
+        namespace='',
+        package='rclcpp_components',
+        executable='component_container',
+        composable_node_descriptions=[
+            crop('front_arm', 'front_arm', 'assembled_cloud', 'cloud_no_front_arm'),
+            crop('front_arm_link', 'front_arm_link', 'cloud_no_front_arm',
+                 'cloud_no_front_arm_link'),
+            crop('rear_arm', 'rear_arm', 'cloud_no_front_arm_link', 'cloud_no_rear_arm'),
+            crop('rear_arm_link', 'rear_arm_link', 'cloud_no_rear_arm',
+                 'cloud_no_rear_arm_link'),
+            crop('body', 'main_body', 'cloud_no_rear_arm_link', 'assembled_cloud_filtered'),
+        ],
+    )
+
 
 def generate_launch_description():
     point_lio = FindPackageShare('point_lio')
@@ -73,4 +105,5 @@ def generate_launch_description():
         unitree_lidar,
         point_lio_launch,
         point_cloud_assembler,
+        lidar_cropbox_container(),
     ])
