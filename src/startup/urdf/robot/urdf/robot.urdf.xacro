@@ -11,6 +11,9 @@
 
   <!-- The camera link's pitch is complementary to the optical axis depression. -->
   <xacro:property name="camera_tilt" value="${radians(30 if '$(arg robot_backend)' in ('serial', 'canivore') else 15)}" />
+  <xacro:property name="physical_l2" value="${'$(arg robot_backend)' in ('serial', 'canivore')}" />
+  <xacro:property name="wheel_radius" value="${0.127 if physical_l2 else 0.1778}" />
+  <xacro:property name="wheel_mesh_radial_scale" value="${wheel_radius / 0.1778}" />
   <xacro:include filename="$(find startup)/urdf/robot/urdf/robot.urdf" />
 
   <!-- Navigation convention: +X points toward the blue drums (-Y of CAD).
@@ -23,9 +26,8 @@
     <origin xyz="0 0 0" rpy="0 0 ${pi / 2}" />
   </joint>
 
-  <xacro:property name="physical_l2" value="${'$(arg robot_backend)' in ('serial', 'canivore')}" />
-  <!-- Floor scans place the L2 origin 0.60 m above ground and base_link is at 0.127 m. -->
-  <xacro:property name="l2_mount_z" value="${0.60 - 0.127 if physical_l2 else 0.55}" />
+  <!-- The CAD axle is 0.0508 m above base_link. Hardware L2 height is provisional. -->
+  <xacro:property name="l2_mount_z" value="${0.55 + 0.0508 - wheel_radius if physical_l2 else 0.55}" />
   <joint name="unilidar_joint" type="fixed">
     <parent link="frame_assembly"/>
     <child link="unilidar_link"/>

@@ -91,7 +91,8 @@
     <visual>
       <origin xyz="0 1.38778e-17 -0.0396875" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"/>
+        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"
+              scale="1 ${wheel_mesh_radial_scale} ${wheel_mesh_radial_scale}"/>
       </geometry>
       <material name="wheel_material">
         <color rgba="0.137255 0.176471 0.294118 1"/>
@@ -101,7 +102,7 @@
       <!-- Solid tire contact; STL triangle collisions can pass through terrain meshes. -->
       <origin xyz="0 0 -0.0396875" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.1778" length="0.079375"/>
+        <cylinder radius="${wheel_radius}" length="0.079375"/>
       </geometry>
     </collision>
   </link>
@@ -123,7 +124,8 @@
     <visual>
       <origin xyz="0 1.38778e-17 -0.0396875" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"/>
+        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"
+              scale="1 ${wheel_mesh_radial_scale} ${wheel_mesh_radial_scale}"/>
       </geometry>
       <material name="rear_left_wheel_material">
         <color rgba="0.898039 0.447059 0 1"/>
@@ -132,7 +134,7 @@
     <collision>
       <origin xyz="0 0 -0.0396875" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.1778" length="0.079375"/>
+        <cylinder radius="${wheel_radius}" length="0.079375"/>
       </geometry>
     </collision>
   </link>
@@ -154,7 +156,8 @@
     <visual>
       <origin xyz="0 -1.38778e-17 -0.0396875" rpy="-1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"/>
+        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"
+              scale="1 ${wheel_mesh_radial_scale} ${wheel_mesh_radial_scale}"/>
       </geometry>
       <material name="rear_right_wheel_material">
         <color rgba="0.898039 0.447059 0 1"/>
@@ -163,7 +166,7 @@
     <collision>
       <origin xyz="0 0 -0.0396875" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.1778" length="0.079375"/>
+        <cylinder radius="${wheel_radius}" length="0.079375"/>
       </geometry>
     </collision>
   </link>
@@ -185,7 +188,8 @@
     <visual>
       <origin xyz="0 -1.38778e-17 -0.0396875" rpy="-1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"/>
+        <mesh filename="file://$(find startup)/urdf/robot/assets/wheel.stl"
+              scale="1 ${wheel_mesh_radial_scale} ${wheel_mesh_radial_scale}"/>
       </geometry>
       <material name="front_right_wheel_material">
         <color rgba="0.137255 0.176471 0.294118 1"/>
@@ -194,7 +198,7 @@
     <collision>
       <origin xyz="0 0 -0.0396875" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.1778" length="0.079375"/>
+        <cylinder radius="${wheel_radius}" length="0.079375"/>
       </geometry>
     </collision>
   </link>

@@ -20,9 +20,9 @@ when new batches can start. Each batch needs 100 nonempty camera messages.
 On `canivore` and `serial`, the L2 hangs upside down. Looking down with blue
 forward, the four mounting screws form a + and the cable outlet points 22.5°
 right of blue. The cloud's +X axis points away from the outlet, giving 157.5°
-yaw and 180° roll in `base_link`. The height estimated from LiDAR floor
-scans is 0.60 m, placing the L2 at Z = 0.473 m relative to `base_link`. Gazebo and
-mock retain Z = 0.55 m.
+yaw and 180° roll in `base_link`. For hardware, the provisional 0.55 m
+height above the nominal floor places the L2 at Z = 0.4738 m relative to
+`base_link`. Gazebo and mock retain Z = 0.55 m relative to `base_link`.
 See the [Unitree mounting drawing](https://oss-global-cdn.unitree.com/static/Unitree%204D%20LiDAR%20L2%20User%20Manual.pdf#page=10)
 and [IMU offset](../unilidar_sdk2/README.md#2-coordinate-system-definition).
 
@@ -34,10 +34,10 @@ After building and sourcing the workspace, run
 `python3 -m pytest -q src/startup/test/test_lidar_mount.py` without hardware.
 Expect four passes. During hardware bringup, run
 `ros2 run tf2_ros tf2_echo base_link unilidar_lidar` and check for a fixed
-Z translation of 0.473 m, roll of ±180°, pitch of 0° and yaw of 157.5°.
+Z translation of 0.4738 m, roll of ±180°, pitch of 0° and yaw of 157.5°.
 With the robot stationary, view `/unilidar/cloud` in RViz with fixed frame
 `base_link`. Check that a target toward blue appears along +X and that a
-level floor aligns with the wheel bottoms at Z = −0.127 m. Verify that a
+level floor aligns with the wheel bottoms at Z = −0.0762 m. Verify that a
 low obstacle outside the footprint remains visible on a fresh map.
 
 ## Hardware odometry
@@ -105,8 +105,9 @@ After a hardware restart, verify the drive calibration with
 ros2 param get /base_controller wheel_radius
 ```
 
-Expect `0.127` on hardware. This setting does not change the robot model
-or floor and obstacle filtering heights.
+Expect `0.127` on hardware. The hardware model uses the same radius.
+With the modeled axle 0.0508 m above `base_link`, this places the nominal
+floor 0.0762 m below `base_link`. Check that against a fresh level scan.
 
 ## Hardware OAK-D cameras
 
@@ -184,14 +185,14 @@ The hardware LiDAR launch passes `/unilidar/assembled_cloud` through seven
 `pcl_ros::CropBox` components. The first five remove the front and rear
 arms, their links and the chassis using TF. The footprint filter takes
 `/unilidar/cloud_no_body` and removes points within X ±0.808 m, Y ±0.40 m
-and Z −0.09 to 0 m in `base_link`. The width matches Nav2's padded footprint
+and Z −0.0392 to 0 m in `base_link`. The width matches Nav2's padded footprint
 to remove low returns near the wheels. This fixed box can also hide low
 objects beside the wheels or under a raised drum. It leaves the nominal
 floor outside the box.
 
 The final filter takes `/unilidar/cloud_no_footprint` and removes low returns
-beside the chassis within X ±0.33 m, Y ±0.65 m and Z −0.09 to +0.06 m in
-`base_link`. This also hides real objects up to about 19 cm above the
+beside the chassis within X ±0.33 m, Y ±0.65 m and Z −0.0392 to +0.06 m in
+`base_link`. This also hides real objects up to about 14 cm above the
 nominal floor within that region. RTAB-Map reads
 `/unilidar/assembled_cloud_filtered` (`sensor_msgs/msg/PointCloud2`).
 Point-LIO continues to use the raw cloud.
@@ -205,8 +206,8 @@ With disconnected actuators, check the displayed arm poses against the
 physical arms because the CANivore backend estimates their positions.
 
 On `canivore` and `serial`, RTAB-Map evaluates ground height relative to
-`base_link`. The wheel bottoms are at Z = −0.127 m. The ground limit of
-−0.08 m leaves 4.7 cm above a level floor. Surface normals and clustering
+`base_link`. The wheel bottoms are at Z = −0.0762 m. The ground limit of
+−0.0292 m leaves 4.7 cm above a level floor. Surface normals and clustering
 also affect classification. The hardware launch forwards the backend to
 [Nav2](../robot_navigation/README.md#local-obstacle-heights) so its local
 costmap uses the same nominal height limit in `odom`.

@@ -154,9 +154,9 @@ def launch_rtabmap(context):
         '--Grid/NormalsSegmentation true '
         '--Grid/MaxGroundAngle 20.0 '
         '--Grid/NormalK 20 '
-        # Level floor is at -0.127 m in base_link. Allow 4.7 cm above it.
+        # Level floor is at -0.0762 m in base_link. Allow 4.7 cm above it.
         '--Grid/MapFrameProjection false '
-        '--Grid/MaxGroundHeight -0.08 '
+        '--Grid/MaxGroundHeight -0.0292 '
         '--Grid/MaxObstacleHeight 1.50 '
         # -------------------------------------------------------------
         # Footprint Clearing

@@ -8,6 +8,6 @@ footprint_crop_box_filter:
     max_x: 0.808
     min_y: -0.40
     max_y: 0.40
-    # Residual low returns below the chassis. Keep the floor at -0.127 m.
-    min_z: -0.09
+    # Keep this 3.7 cm above the nominal hardware floor at -0.0762 m.
+    min_z: -0.0392
     max_z: 0.0

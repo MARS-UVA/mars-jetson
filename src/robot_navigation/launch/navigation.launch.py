@@ -50,10 +50,11 @@ def launch_navigation(context):
         }
         if filename == 'local_costmap.yaml':
             if backend in ('serial', 'canivore'):
-                # Level hardware odom starts at base_link, 0.127 m above the floor.
+                # Level hardware odom starts at base_link, 0.0762 m above the floor.
                 # Rewrite the voxel layer and every source's height filter together.
-                rewrites['min_obstacle_height'] = '-0.08'
-                rewrites['origin_z'] = '-0.15'
+                rewrites['min_obstacle_height'] = '-0.0292'
+                rewrites['min_height_in_base'] = '-0.0292'
+                rewrites['origin_z'] = '-0.0992'
                 voxel = 'local_costmap.local_costmap.ros__parameters.voxel_layer'
                 rewrites[f'{voxel}.rgbd_blue.topic'] = '/rgbd_blue/points_filtered'
                 rewrites[f'{voxel}.rgbd_orange.topic'] = '/rgbd_orange/points_filtered'

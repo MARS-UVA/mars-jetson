@@ -67,8 +67,8 @@ run `python3 -m pytest -q src/robot_navigation/test/test_navigation_launch.py -k
 in a sourced workspace.
 
 The hardware launch forwards `robot_backend` to Nav2. For `serial` and `canivore`,
-the local voxel grid starts at Z = −0.15 m in `odom`. Both RGB-D cameras, optional
-LiDAR and the voxel layer accept points starting at −0.08 m, about 4.7 cm above
+the local voxel grid starts at Z = −0.0992 m in `odom`. Both RGB-D cameras, optional
+LiDAR and the voxel layer accept points starting at −0.0292 m, 4.7 cm above
 the nominal floor. This assumes a level start and stable vertical odometry.
 Gazebo and standalone launches default to a 0.05 m minimum above Z = 0.
 

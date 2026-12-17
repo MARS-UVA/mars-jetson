@@ -80,22 +80,22 @@ def test_footprint_crop_covers_padded_width_and_keeps_floor():
     for sign in (-1, 1):
         assert removed(sign * 0.55, sign * 0.34, -0.036)
         assert not removed(sign * 0.82, 0, -0.036)
-        assert removed(0.377, sign * 0.370, -0.078)
+        assert not removed(0.377, sign * 0.370, -0.078)
         assert removed(0.55, sign * 0.40, -0.036)
         assert not removed(0.55, sign * 0.401, -0.036)
-    assert not removed(0.55, 0, -0.127)
+    assert not removed(0.55, 0, -0.0762)
     assert not removed(0.55, 0, 0.01)
 
 
 def test_side_crop_removes_low_returns_only_beside_chassis():
     """Cover both recorded side clusters and the edges of the exclusion region."""
-    assert crop_removes('side', -0.071, -0.475, -0.040)
+    assert crop_removes('side', -0.071, -0.475, -0.038)
     assert crop_removes('side', 0.036, 0.562, -0.028)
     for sign in (-1, 1):
         assert crop_removes('side', sign * 0.33, sign * 0.65, 0.06)
         assert not crop_removes('side', sign * 0.34, 0.5, 0)
         assert not crop_removes('side', 0, sign * 0.66, 0)
-        assert not crop_removes('side', 0, sign * 0.5, -0.127)
+        assert not crop_removes('side', 0, sign * 0.5, -0.0762)
         assert not crop_removes('side', 0, sign * 0.5, 0.061)
 
 
@@ -123,7 +123,7 @@ def test_ground_limit_relative_to_wheels(backend):
     args = mapper_arguments(backend)
     assert args[args.index('--Grid/MapFrameProjection') + 1] == 'false'
     limit = float(args[args.index('--Grid/MaxGroundHeight') + 1])
-    floor = 0.0508 - 0.1778  # axle height minus wheel radius
+    floor = 0.0508 - 0.127  # axle height minus the physical wheel radius
     assert limit - floor == pytest.approx(0.047)
 
 

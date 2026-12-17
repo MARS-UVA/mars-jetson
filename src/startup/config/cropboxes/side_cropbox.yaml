@@ -3,10 +3,10 @@ side_crop_box_filter:
     input_frame: "base_link"
     negative: true
     keep_organized: false
-    # Low returns beside the chassis. Keep the nominal floor at -0.127 m.
+    # Low returns beside the chassis. Leave 3.7 cm above the nominal floor.
     min_x: -0.33
     max_x: 0.33
     min_y: -0.65
     max_y: 0.65
-    min_z: -0.09
+    min_z: -0.0392
     max_z: 0.06

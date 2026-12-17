@@ -72,8 +72,8 @@ def test_camera_cloud_sources(backend):
 
 
 @pytest.mark.parametrize('backend,origin,minimum', [
-    ('canivore', -0.15, -0.08),
-    ('serial', -0.15, -0.08),
+    ('canivore', -0.0992, -0.0292),
+    ('serial', -0.0992, -0.0292),
     ('gazebo', -0.10, 0.05),
     ('mock', -0.10, 0.05),
 ])
@@ -86,6 +86,10 @@ def test_obstacle_heights(backend, origin, minimum, lidar):
     assert voxel['min_obstacle_height'] == minimum
     for source in ('rgbd_blue', 'rgbd_orange', 'lidar'):
         assert voxel[source]['min_obstacle_height'] == minimum
+    if lidar == 'true':
+        cloud = parameters(nodes['navigation_cloud_filter'])['navigation_cloud_filter']
+        assert cloud['ros__parameters']['min_height_in_base'] == (
+            minimum if backend in ('canivore', 'serial') else -0.08)
 
 
 @pytest.mark.parametrize('planner_choice,planner_id,plugin_type', [
