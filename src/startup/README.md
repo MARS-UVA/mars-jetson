@@ -183,7 +183,7 @@ Expect three components per camera and continuous updates near the raw cloud rat
 In RViz, compare each raw and filtered cloud in `base_link`. Confirm that
 the arms disappear while an obstacle beyond each drum remains visible.
 
-The hardware LiDAR launch passes `/unilidar/assembled_cloud` through seven
+The hardware LiDAR launch passes `/unilidar/assembled_cloud` through eight
 `pcl_ros::CropBox` components. The first five remove the front and rear
 arms, their links and the chassis using TF. The footprint filter takes
 `/unilidar/cloud_no_body` and removes points within X ±0.808 m, Y ±0.40 m
@@ -192,18 +192,23 @@ to remove low returns near the wheels. This fixed box can also hide low
 objects beside the wheels or under a raised drum. It leaves the nominal
 floor outside the box.
 
-The final filter takes `/unilidar/cloud_no_footprint` and removes low returns
+The side filter takes `/unilidar/cloud_no_footprint` and removes low returns
 beside the chassis within X ±0.33 m, Y ±0.65 m and Z −0.0392 to +0.06 m in
 `base_link`. This also hides real objects up to about 14 cm above the
-nominal floor within that region. RTAB-Map reads
+nominal floor within that region.
+
+The final filter takes `/unilidar/cloud_no_side` and removes central returns
+above the chassis crop within X ±0.20 m, Y ±0.15 m and Z 0.22 to 0.34 m in
+`base_link`. This covers the measured cluster above the electronics box.
+RTAB-Map reads
 `/unilidar/assembled_cloud_filtered` (`sensor_msgs/msg/PointCloud2`).
 Point-LIO continues to use the raw cloud.
 
-With the robot stationary, check `ros2 component list` for seven filters in
-`/lidar_cropbox_container`. Compare `/unilidar/cloud_no_footprint` and
+With the robot stationary, check `ros2 component list` for eight filters in
+`/lidar_cropbox_container`. Compare `/unilidar/cloud_no_side` and
 `/unilidar/assembled_cloud_filtered` in RViz with fixed frame
-`base_link`. Confirm the low side clusters disappear and returns beyond
-65 cm to either side remain.
+`base_link`. The electronics-box crop should remove the central cluster
+while preserving returns beside the robot.
 With disconnected actuators, check the displayed arm poses against the
 physical arms because the CANivore backend estimates their positions.
 

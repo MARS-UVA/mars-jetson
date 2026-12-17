@@ -99,6 +99,16 @@ def test_side_crop_removes_low_returns_only_beside_chassis():
         assert not crop_removes('side', 0, sign * 0.5, 0.061)
 
 
+def test_electronics_box_crop_preserves_side_returns():
+    """Cover the central cluster and leave the separate left-side cluster visible."""
+    assert crop_removes('electronics_box', 0, 0, 0.27)
+    assert crop_removes('electronics_box', 0.175, 0.123, 0.30)
+    assert not crop_removes('electronics_box', -0.11, 0.41, 0.19)
+    assert not crop_removes('electronics_box', 0, 0.16, 0.27)
+    assert not crop_removes('electronics_box', 0, 0, 0.35)
+    assert not crop_removes('electronics_box', 0, 0, -0.0762)
+
+
 def mapper_arguments(backend):
     """Return RTAB-Map arguments before the ROS options."""
     mapper, context = hardware_mapper(robot_backend=backend)

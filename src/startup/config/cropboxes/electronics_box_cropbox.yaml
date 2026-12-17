@@ -1,0 +1,12 @@
+electronics_box_crop_box_filter:
+  ros__parameters:
+    input_frame: "base_link"
+    negative: true
+    keep_organized: false
+    # Central returns above the chassis crop, concentrated near Z = 0.27 m.
+    min_x: -0.20
+    max_x: 0.20
+    min_y: -0.15
+    max_y: 0.15
+    min_z: 0.22
+    max_z: 0.34
