@@ -93,6 +93,21 @@ ros2 bag record --topics /rgbd_blue/imu/data /rgbd_orange/imu/data \
   /unilidar/cloud /unilidar/imu /imu/oak_fused /odom_corrected /joint_states /tf_static
 ```
 
+## Hardware wheel radius
+
+The physical base controller uses a 0.127 m wheel radius for the measured
+10-inch wheels on `canivore` and `serial`. Its spawner loads
+`config/controllers_hardware.yaml` after the shared controller parameters.
+Gazebo uses the 0.1778 m radius in `config/controllers.yaml` to match its model.
+After a hardware restart, verify the drive calibration with
+
+```bash
+ros2 param get /base_controller wheel_radius
+```
+
+Expect `0.127` on hardware. This setting does not change the robot model
+or floor and obstacle filtering heights.
+
 ## Hardware OAK-D cameras
 
 Both OAK-D cameras point 30° below horizontal on `canivore` and `serial`.

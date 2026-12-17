@@ -4,12 +4,28 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import EnvironmentVariable, IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+
+def spawn_base_controller(context, shared_params):
+    """Load the measured wheel radius for the physical robot."""
+    backend = LaunchConfiguration('robot_backend', default='serial').perform(context)
+    arguments = ['base_controller', '--controller-manager', '/controller_manager',
+                 '--param-file', shared_params]
+    if backend in ('serial', 'canivore'):
+        arguments += ['--param-file', os.path.join(
+            os.path.dirname(shared_params), 'controllers_hardware.yaml')]
+    return [Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=arguments,
+        namespace='/',
+    )]
 
 
 def generate_launch_description():
@@ -243,17 +259,8 @@ def generate_launch_description():
                 ros2_control_params_file,
             ],
         ),
-        Node(
-            package="controller_manager",
-            executable="spawner",
-            arguments=[
-                "base_controller",
-                "--controller-manager",
-                ["/", "controller_manager"],
-                '--param-file',
-                ros2_control_params_file,
-            ],
-            namespace="/",
+        OpaqueFunction(
+            function=spawn_base_controller, args=[ros2_control_params_file],
         ),
         Node(
             package="controller_manager",

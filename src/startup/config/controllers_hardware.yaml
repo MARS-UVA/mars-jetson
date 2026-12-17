@@ -1,0 +1,3 @@
+base_controller:
+  ros__parameters:
+    wheel_radius: 0.127  # 10-inch physical wheel diameter
