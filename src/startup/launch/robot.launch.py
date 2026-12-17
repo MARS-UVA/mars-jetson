@@ -88,7 +88,7 @@ def generate_launch_description():
     odom_topic = IfElseSubstitution(
         in_gazebo,
         if_value='/ground_truth/odom',
-        else_value='/aft_mapped_to_init',
+        else_value='/odom_corrected',
     )
     spin = Node(
         package='robot_actions',
@@ -163,182 +163,182 @@ def generate_launch_description():
         ]
     )
     
-    front_arm_cropbox_config = os.path.join(
-        get_package_share_directory('startup'),
-        'config',
-        'cropboxes',
-        'front_arm_cropbox.yaml'
-    )
+    # front_arm_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'),
+    #     'config',
+    #     'cropboxes',
+    #     'front_arm_cropbox.yaml'
+    # )
     
-    rear_arm_cropbox_config = os.path.join(
-        get_package_share_directory('startup'),
-        'config',
-        'cropboxes',
-        'rear_arm_cropbox.yaml'
-    )
+    # rear_arm_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'),
+    #     'config',
+    #     'cropboxes',
+    #     'rear_arm_cropbox.yaml'
+    # )
 
-    front_arm_link_cropbox_config = os.path.join(
-        get_package_share_directory('startup'),
-        'config',
-        'cropboxes',
-        'front_arm_link_cropbox.yaml'
-    )
-    rear_arm_link_cropbox_config = os.path.join(
-        get_package_share_directory('startup'),
-        'config',
-        'cropboxes',
-        'rear_arm_link_cropbox.yaml'
-    )
+    # front_arm_link_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'),
+    #     'config',
+    #     'cropboxes',
+    #     'front_arm_link_cropbox.yaml'
+    # )
+    # rear_arm_link_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'),
+    #     'config',
+    #     'cropboxes',
+    #     'rear_arm_link_cropbox.yaml'
+    # )
 
-    main_body_cropbox_config = os.path.join(
-        get_package_share_directory('startup'),
-        'config',
-        'cropboxes',
-        'main_body_cropbox.yaml'
-    )
+    # main_body_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'),
+    #     'config',
+    #     'cropboxes',
+    #     'main_body_cropbox.yaml'
+    # )
     
-    lidar_cropbox = ComposableNodeContainer(
-        name='lidar_cropbox_container',
-        namespace='',
-        package='rclcpp_components',
-        executable='component_container',
-        composable_node_descriptions=[
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rear_arm_crop_box_filter',
-                remappings=[
-                    ('/input', '/unilidar/cloud_no_front_arm_link'),
-                    ('/output', '/unilidar/cloud_no_rear_arm')
-                ],
-                parameters=[rear_arm_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='body_crop_box_filter',
-                remappings=[
-                    ('/input', '/unilidar/cloud_no_rear_arm_link'),
-                    ('/output', '/unilidar/assembled_cloud_filtered')
-                ],
-                parameters=[main_body_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='front_arm_link_crop_box_filter',
-                remappings=[
-                    ('/input', '/unilidar/cloud_no_front_arm'),
-                    ('/output', '/unilidar/cloud_no_front_arm_link')
-                ],
-                parameters=[front_arm_link_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rear_arm_link_crop_box_filter',
-                remappings=[
-                    ('/input', '/unilidar/cloud_no_rear_arm'),
-                    ('/output', '/unilidar/cloud_no_rear_arm_link')
-                ],
-                parameters=[rear_arm_link_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='front_arm_crop_box_filter',
-                remappings=[
-                    ('/input', '/unilidar/assembled_cloud'),
-                    ('/output', '/unilidar/cloud_no_front_arm')
-                ],
-                parameters=[front_arm_cropbox_config]
-            )
-        ]
-    )
+    # lidar_cropbox = ComposableNodeContainer(
+    #     name='lidar_cropbox_container',
+    #     namespace='',
+    #     package='rclcpp_components',
+    #     executable='component_container',
+    #     composable_node_descriptions=[
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rear_arm_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/unilidar/cloud_no_front_arm_link'),
+    #                 ('/output', '/unilidar/cloud_no_rear_arm')
+    #             ],
+    #             parameters=[rear_arm_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='body_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/unilidar/cloud_no_rear_arm_link'),
+    #                 ('/output', '/unilidar/assembled_cloud_filtered')
+    #             ],
+    #             parameters=[main_body_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='front_arm_link_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/unilidar/cloud_no_front_arm'),
+    #                 ('/output', '/unilidar/cloud_no_front_arm_link')
+    #             ],
+    #             parameters=[front_arm_link_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rear_arm_link_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/unilidar/cloud_no_rear_arm'),
+    #                 ('/output', '/unilidar/cloud_no_rear_arm_link')
+    #             ],
+    #             parameters=[rear_arm_link_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='front_arm_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/unilidar/assembled_cloud'),
+    #                 ('/output', '/unilidar/cloud_no_front_arm')
+    #             ],
+    #             parameters=[front_arm_cropbox_config]
+    #         )
+    #     ]
+    # )
     
-    front_rgbd_cropbox_config = os.path.join(
-        get_package_share_directory('startup'), 'config', 'cropboxes', 'front_arm_cropbox_rgbd.yaml',
-    )
-    rear_rgbd_cropbox_config = os.path.join(
-        get_package_share_directory('startup'), 'config', 'cropboxes', 'rear_arm_cropbox_rgbd.yaml',
-    )
+    # front_rgbd_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'), 'config', 'cropboxes', 'front_arm_cropbox_rgbd.yaml',
+    # )
+    # rear_rgbd_cropbox_config = os.path.join(
+    #     get_package_share_directory('startup'), 'config', 'cropboxes', 'rear_arm_cropbox_rgbd.yaml',
+    # )
     
-    rgbd_cropbox = ComposableNodeContainer(
-        name='rgbd_cropbox_container',
-        namespace='',
-        package='rclcpp_components',
-        executable='component_container_mt',
-        composable_node_descriptions=[
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rgbd_rear_crop_box_filter',
-                remappings=[
-                    ('/input', '/rgbd_orange/rgbd/points'),
-                    ('/output', '/rgbd_orange/points_no_arm_drum'),
-                ],
-                parameters=[rear_rgbd_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rgbd_rear_arm_link_crop_box_filter',
-                remappings=[
-                    ('/input', '/rgbd_orange/points_no_arm_drum'),
-                    ('/output', '/rgbd_orange/points_no_rear_arm'),
-                ],
-                parameters=[rear_arm_link_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rgbd_rear_body_crop_box_filter',
-                remappings=[
-                    ('/input', '/rgbd_orange/points_no_rear_arm'),
-                    ('/output', '/rgbd_orange/points_filtered'),
-                ],
-                parameters=[main_body_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rgbd_front_crop_box_filter',
-                remappings=[
-                    ('/input', '/rgbd_blue/rgbd/points'),
-                    ('/output', '/rgbd_blue/points_no_arm_drum'),
-                ],
-                parameters=[front_rgbd_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rgbd_front_arm_link_crop_box_filter',
-                remappings=[
-                    ('/input', '/rgbd_blue/points_no_arm_drum'),
-                    ('/output', '/rgbd_blue/points_no_front_arm'),
-                ],
-                parameters=[front_arm_link_cropbox_config]
-            ),
-            ComposableNode(
-                package='pcl_ros',
-                plugin='pcl_ros::CropBox',
-                name='rgbd_front_body_crop_box_filter',
-                remappings=[
-                    ('/input', '/rgbd_blue/points_no_front_arm'),
-                    ('/output', '/rgbd_blue/points_filtered'),
-                ],
-                parameters=[main_body_cropbox_config]
-            ),
-        ]
-    )
+    # rgbd_cropbox = ComposableNodeContainer(
+    #     name='rgbd_cropbox_container',
+    #     namespace='',
+    #     package='rclcpp_components',
+    #     executable='component_container_mt',
+    #     composable_node_descriptions=[
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rgbd_rear_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/rgbd_orange/rgbd/points'),
+    #                 ('/output', '/rgbd_orange/points_no_arm_drum'),
+    #             ],
+    #             parameters=[rear_rgbd_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rgbd_rear_arm_link_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/rgbd_orange/points_no_arm_drum'),
+    #                 ('/output', '/rgbd_orange/points_no_rear_arm'),
+    #             ],
+    #             parameters=[rear_arm_link_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rgbd_rear_body_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/rgbd_orange/points_no_rear_arm'),
+    #                 ('/output', '/rgbd_orange/points_filtered'),
+    #             ],
+    #             parameters=[main_body_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rgbd_front_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/rgbd_blue/rgbd/points'),
+    #                 ('/output', '/rgbd_blue/points_no_arm_drum'),
+    #             ],
+    #             parameters=[front_rgbd_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rgbd_front_arm_link_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/rgbd_blue/points_no_arm_drum'),
+    #                 ('/output', '/rgbd_blue/points_no_front_arm'),
+    #             ],
+    #             parameters=[front_arm_link_cropbox_config]
+    #         ),
+    #         ComposableNode(
+    #             package='pcl_ros',
+    #             plugin='pcl_ros::CropBox',
+    #             name='rgbd_front_body_crop_box_filter',
+    #             remappings=[
+    #                 ('/input', '/rgbd_blue/points_no_front_arm'),
+    #                 ('/output', '/rgbd_blue/points_filtered'),
+    #             ],
+    #             parameters=[main_body_cropbox_config]
+    #         ),
+    #     ]
+    # )
     
     apriltag = Node(
         package='apriltag_ros',
         executable='apriltag_node',
         name='apriltag_node',
         remappings=[
-            ('image_rect', '/front_camera/image_raw'),
-            ('camera_info', '/front_camera/camera_info'),
+            ('image_rect', '/rgbd_blue/rgb/image_raw'),
+            ('camera_info', '/rgbd_blue/rgb/camera_info'),
             ('/detections', '/apriltag/detections'),
         ],
         parameters=[
@@ -433,8 +433,6 @@ def generate_launch_description():
         state_manager,
         gstreamer,
         twist_stamper,
-        lidar_cropbox,
-        rgbd_cropbox,
         apriltag,
         apriltaggate,
         apriltaggateclient,

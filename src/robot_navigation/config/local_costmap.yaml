@@ -23,7 +23,7 @@
 navigation_cloud_filter:
   ros__parameters:
     use_sim_time: false
-    input_topic: /unilidar/cloud_filtered
+    input_topic: /unilidar/assembled_cloud
     output_topic: /unilidar/navigation_points
     base_frame: base_link
     # Simulation/flat-floor defaults; calibrate these for hardware.
@@ -31,7 +31,7 @@ navigation_cloud_filter:
     body_half_width: 0.38
     body_max_height: 0.50
     min_height_in_base: -0.08
-    max_height_in_base: 1.45
+    max_height_in_base: 2.0
 
 local_costmap:
   local_costmap:
@@ -61,7 +61,6 @@ local_costmap:
         min_obstacle_height: 0.05
         max_obstacle_height: 1.45
         mark_threshold: 0
-        observation_sources: rgbd_blue rgbd_orange
         # Included only with enable_local_lidar:=true. Clouds retain the raw
         # sensor frame and timestamp; Nav2 queues them until odom TF is ready.
         lidar:
@@ -78,7 +77,7 @@ local_costmap:
           observation_persistence: 0.0
           expected_update_rate: 0.5
         rgbd_blue:
-          topic: /rgbd_blue/points_filtered
+          topic: /rgbd_blue/rgbd/points
           data_type: PointCloud2
           marking: true
           clearing: true
@@ -91,7 +90,7 @@ local_costmap:
           observation_persistence: 0.0
           expected_update_rate: 0.5 # Maximum tolerated interval, in seconds.
         rgbd_orange:
-          topic: /rgbd_orange/points_filtered
+          topic: /rgbd_orange/rgbd/points
           data_type: PointCloud2
           marking: true
           clearing: true

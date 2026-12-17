@@ -12,6 +12,11 @@ from launch.actions import OpaqueFunction, GroupAction
 from launch.conditions import IfCondition
 from launch_ros.actions import SetParameter, SetRemap
 
+from pathlib import Path
+from startup.marker_priors import ARENA_APRILTAG_PRIORS
+import math
+import tempfile
+
 def launch_rgbd_sync(context):
     if not IfCondition(LaunchConfiguration('rtabmap_sync')).evaluate(context):
         return []
@@ -64,6 +69,54 @@ def launch_rtabmap(context):
     sync_rgbd = IfCondition(LaunchConfiguration('rtabmap_sync')).evaluate(context)
     if sync_rgbd and not enable_rgbd:
         raise RuntimeError('rtabmap_sync requires enable_rgbd:=true')
+
+    marker_priors = LaunchConfiguration('rtabmap_marker_priors').perform(context).strip()
+    if marker_priors == 'auto':
+        world_name = Path(LaunchConfiguration('choose_sim_map').perform(context)).name
+        if world_name not in ARENA_APRILTAG_PRIORS:
+            raise RuntimeError('Set rtabmap_marker_priors explicitly for a custom world')
+        marker_priors = ARENA_APRILTAG_PRIORS[world_name]
+    marker_optimizer = LaunchConfiguration('rtabmap_optimizer_strategy').perform(context)
+    marker_config_path = ''
+    if marker_priors:
+        seen_ids = set()
+        for marker_entry in marker_priors.split('|'):
+            fields = marker_entry.split()
+            if len(fields) != 7:
+                raise RuntimeError(
+                    'rtabmap_marker_priors entries must be "id x y z roll pitch yaw"'
+                )
+            try:
+                marker_id = int(fields[0])
+                pose_values = [float(value) for value in fields[1:]]
+            except ValueError as error:
+                raise RuntimeError(
+                    'rtabmap_marker_priors must contain numeric values'
+                ) from error
+            if marker_id <= 0 or marker_id in seen_ids or not all(
+                    math.isfinite(value) for value in pose_values):
+                raise RuntimeError(
+                    'rtabmap_marker_priors requires unique positive IDs and finite poses'
+                )
+            seen_ids.add(marker_id)
+        if marker_optimizer not in ('1', '2'):
+            raise RuntimeError('rtabmap_optimizer_strategy must be 1 (g2o) or 2 (GTSAM)')
+        with tempfile.NamedTemporaryFile(
+                mode='w', prefix='startup_rtabmap_marker_priors_', suffix='.ini',
+                delete=False) as marker_config:
+            marker_config.write(
+                '[Core]\n'
+                f'Optimizer\\Strategy = {marker_optimizer}\n'
+                'Optimizer\\PriorsIgnored = false\n'
+                # Keep observations on distinct nodes so repeated tag sightings
+                # can trigger graph optimization and apply the surveyed prior.
+                # Rehearsal can otherwise merge stationary frames into one node.
+                'Mem\\RehearsalSimilarity = 1.0\n'
+                'Marker\\PriorsVarianceLinear = 0.0025\n'
+                'Marker\\PriorsVarianceAngular = 0.01\n'
+                f'Marker\\Priors = {marker_priors}\n'
+            )
+            marker_config_path = marker_config.name
     
     rtabmap_config = (
         # -------------------------------------------------------------
@@ -104,13 +157,19 @@ def launch_rtabmap(context):
         # Memory Caps
         # -------------------------------------------------------------
         '--Rtabmap/TimeThr 85.0 '
-        '--Rtabmap/MemoryThr 0'
+        '--Rtabmap/MemoryThr 0 '
+        # -------------------------------------------------------------
+        # AprilTag Marker Priors
+        # -------------------------------------------------------------
+        '--Rtabmap/CreateIntermediateNodes false '
+        '--RGBD/OptimizeMaxError 10.0 '
     )
 
     remappings = [
         ('odom', '/odom_corrected'),
-        ('scan_cloud', '/unilidar/assembled_cloud_filtered'),
+        ('scan_cloud', '/unilidar/assembled_cloud'),
         ('/map', '/rtabmap/map'),
+        ('tag_detections' ,'/detections')
     ]
     if sync_rgbd:
         remappings.append(('rgbd_images', '/rgbd_images'))
@@ -142,6 +201,13 @@ def launch_rtabmap(context):
         'approx_sync_max_interval': 0.15,
         'topic_queue_size': 1000,
         'sync_queue_size': 100,
+
+        # --- Marker Priors ---
+        'config_path': marker_config_path,
+        'landmark_linear_variance': 0.0025,
+        'landmark_angular_variance': 0.01,
+
+
     }]
 
     return [Node(
