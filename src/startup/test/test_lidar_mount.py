@@ -29,15 +29,21 @@ def test_lidar_mount(backend):
 
     cad = joint('blue_forward_base_joint', 'base_link', 'frame_assembly')
     mount = joint('unilidar_joint', 'frame_assembly', 'unilidar_link')
+    height = float(mount.get('xyz').split()[2])
     roll, pitch, yaw = map(float, mount.get('rpy').split())
     yaw += float(cad.get('rpy').split()[2])
     assert pitch == 0
     if backend in ('gazebo', 'mock'):
+        assert height == pytest.approx(0.55)
         assert roll == 0
         assert yaw == pytest.approx(math.radians(22.5))
         assert root.find("link[@name='unilidar_imu']") is None
         return
 
+    axle = root.find("joint[@name='front_left_wheel_joint']/origin")
+    wheel = root.find("link[@name='front_left_wheel']/collision/geometry/cylinder")
+    floor_z = float(axle.get('xyz').split()[2]) - float(wheel.get('radius'))
+    assert height - floor_z == pytest.approx(0.50)
     assert roll == pytest.approx(math.pi)
     assert yaw - math.pi == pytest.approx(math.radians(-22.5))
     joint('unilidar_cloud_joint', 'unilidar_link', 'unilidar_lidar')

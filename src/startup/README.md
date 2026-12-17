@@ -20,7 +20,9 @@ when new batches can start. Each batch needs 100 nonempty camera messages.
 On `canivore` and `serial`, the L2 hangs upside down. Looking down with blue
 forward, the four mounting screws form a + and the cable outlet points 22.5°
 right of blue. The cloud's +X axis points away from the outlet, giving 157.5°
-yaw and 180° roll in `base_link`. The existing 0.55 m height is an estimate.
+yaw and 180° roll in `base_link`. The measured mount height of 0.50 m above
+the floor places the L2 at Z = 0.373 m relative to `base_link`. Gazebo and
+mock retain Z = 0.55 m.
 See the [Unitree mounting drawing](https://oss-global-cdn.unitree.com/static/Unitree%204D%20LiDAR%20L2%20User%20Manual.pdf#page=10)
 and [IMU offset](../unilidar_sdk2/README.md#2-coordinate-system-definition).
 
@@ -32,8 +34,11 @@ After building and sourcing the workspace, run
 `python3 -m pytest -q src/startup/test/test_lidar_mount.py` without hardware.
 Expect four passes. During hardware bringup, run
 `ros2 run tf2_ros tf2_echo base_link unilidar_lidar` and check for a fixed
-roll of ±180°, pitch of 0° and yaw of 157.5°. In RViz with fixed frame
-`base_link`, a target directly toward blue should appear along +X.
+Z translation of 0.373 m, roll of ±180°, pitch of 0° and yaw of 157.5°.
+With the robot stationary, view `/unilidar/cloud` in RViz with fixed frame
+`base_link`. Check that a target toward blue appears along +X and that a
+level floor aligns with the wheel bottoms at Z = −0.127 m. Verify that a
+low obstacle outside the footprint remains visible on a fresh map.
 
 ## Hardware odometry
 
