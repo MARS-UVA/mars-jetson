@@ -249,6 +249,7 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
         assert follow['primary_controller'] == (
             'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController')
         assert follow['rotate_to_goal_heading'] is True
+        assert follow['closed_loop'] is False
         assert follow['use_path_orientations'] is True
     if plugin == PLUGINS['pnt']:
         follow = server['FollowPath']

@@ -308,7 +308,17 @@ In navigation mode, send an RViz goal in open space with a heading different
 from the approach direction. Once within the goal's XY tolerance, expect the
 rover to turn in place and report success after it reaches the requested yaw.
 The rotation shim targets up to 2.1 rad/s with 3.6 rad/s² angular acceleration.
-Short turns may finish before reaching that speed.
+It limits angular acceleration using its previous command. It still uses the
+robot's measured heading to decide when to finish turning. Short turns may
+finish before reaching the target speed.
+
+To check the turn during a traverse, record the raw navigation command,
+the command sent to the drivetrain, and corrected odometry. Compare the
+angular ramp and measured turn rate during the initial alignment.
+
+```bash
+ros2 bag record --topics /cmd_vel/navigation_raw /base_controller/cmd_vel /odom_corrected
+```
 
 RPP follows curved paths through corners. To check reverse tracking, place
 a goal directly behind the rover in open space with the same heading. Expect

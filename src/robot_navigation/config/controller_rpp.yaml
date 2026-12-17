@@ -9,6 +9,8 @@ controller_server:
       # Stay below the 2.4 rad/s drive limit and match the velocity smoother's ramp.
       rotate_to_heading_angular_vel: 2.1
       max_angular_accel: 3.6
+      # Ramp from the previous command so slow yaw feedback cannot hold the ramp down.
+      closed_loop: false
       # Smac provides orientations for both forward and reverse segments.
       use_path_orientations: true
 
