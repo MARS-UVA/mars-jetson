@@ -11,7 +11,7 @@ from robot_actions.server import Command, RoutineServer, run
 DEFAULTS = {
     'actuator_speed_aerial': 1.0,
     'actuator_speed_ground': 0.75,
-    'dig_speed': 0.75,
+    'dig_speed': 1.0,
     'dig_time': 3.0,
     'actuator_extend_length_aerial': 0.69,
     'actuator_extend_length_ground': 0.9,
@@ -43,10 +43,9 @@ class BrunoDig:
             if min(front, back) < p['actuator_extend_length_ground']:
                 return self.phase, Command(
                     front_arm=lower_speed(front), back_arm=lower_speed(back),
-                    front_drum=-p['dig_speed'], back_drum=-p['dig_speed']), False
+                    front_drum=p['dig_speed'], back_drum=p['dig_speed']), False
             self.phase = 'digging'
-            self.started = None
-            return self.phase, Command(), False
+            self.started = now
 
         if self.phase == 'digging':
             if self.started is None:

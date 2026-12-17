@@ -994,7 +994,7 @@ def register_early_dump_machine(s, state):
     s.manager.machines['early_dump_only'] = EarlyDumpOnly
 
 
-DUMPING = [0.0, 0.0, -1.0, -1.0]
+DUMPING = [0.0, 0.0, 1.0, 1.0]
 
 
 def wait_for_dump_command(s, publisher):

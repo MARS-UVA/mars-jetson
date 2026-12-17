@@ -8,9 +8,9 @@ from robot_actions.server import Command
 
 
 @pytest.mark.parametrize('front, back, expected', [
-    (True, False, Command(front_drum=-0.7)),
-    (False, True, Command(back_drum=-0.7)),
-    (True, True, Command(front_drum=-0.7, back_drum=-0.7)),
+    (True, False, Command(front_drum=0.7)),
+    (False, True, Command(back_drum=0.7)),
+    (True, True, Command(front_drum=0.7, back_drum=0.7)),
 ])
 def test_selected_drums_stop_at_deadline(front, back, expected):
     routine = BrunoEmptyDrums(EmptyDrums.Goal(

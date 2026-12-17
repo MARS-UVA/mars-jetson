@@ -17,6 +17,9 @@ their selected robot routines and send feedback. Dig reads `/position`
 (`robot_control_msgs/msg/ArmControlMode`). They publish `Twist` commands on
 `/cmd_vel/dig` and `/cmd_vel/dump` and `Float64MultiArray` commands on
 `/arm_drum_control/dig` and `/arm_drum_control/dump` for the manager's muxes.
+Bruno Dig commands both drums at `-1.0` by default while lowering and digging.
+It stops the drums when raising the arms. Bruno Dump and EmptyDrums command
+positive speed in the opposite direction to empty the drums.
 
 Run `python3 -m pytest -q src/robot_actions/test` from a sourced, built Jazzy
 workspace to check the routines and their action lifecycle with mocked ROS

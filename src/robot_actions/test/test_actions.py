@@ -23,19 +23,20 @@ class DigTests(unittest.TestCase):
     def test_each_arm_slows_and_stops_independently(self):
         _, command, done = self.routine.step(0, (0.5, 0.8))
         self.assertEqual((command.front_arm, command.back_arm), (-1.0, -0.75))
-        self.assertEqual((command.front_drum, command.back_drum), (-0.75, -0.75))
+        self.assertEqual((command.front_drum, command.back_drum), (-1.0, -1.0))
         self.assertFalse(done)
         _, command, _ = self.routine.step(1, (0.95, 0.8))
         self.assertEqual((command.front_arm, command.back_arm), (0.0, -0.75))
         self.assertEqual(command.drive, 0)
 
     def test_phase_order_timing_and_independent_raising(self):
-        self.assertEqual(self.routine.step(0, (0.9, 0.9)), ('digging', Command(), False))
+        drum_command = Command(front_drum=-1.0, back_drum=-1.0)
+        self.assertEqual(self.routine.step(0, (0.9, 0.9)), ('digging', drum_command, False))
         phase, command, _ = self.routine.step(0.1, (0.9, 0.9))
         self.assertEqual(phase, 'digging')
-        self.assertEqual(command, Command(front_drum=0.75, back_drum=0.75))
-        self.assertEqual(self.routine.step(3.0, (0.9, 0.9))[0], 'digging')
-        self.assertEqual(self.routine.step(3.2, (0.9, 0.9)), ('raising', Command(), False))
+        self.assertEqual(command, drum_command)
+        self.assertEqual(self.routine.step(2.99, (0.9, 0.9)), ('digging', drum_command, False))
+        self.assertEqual(self.routine.step(3.0, (0.9, 0.9)), ('raising', Command(), False))
         phase, command, done = self.routine.step(3.3, (0.6, 0.8))
         self.assertEqual(phase, 'raising')
         self.assertEqual(command, Command(back_arm=1.0))
@@ -70,7 +71,7 @@ class DumpTests(unittest.TestCase):
                 phase, command, _ = routine.step(6.1)
                 self.assertEqual(phase, 'dumping')
                 self.assertEqual(command, Command(
-                    back_drum=-1.0) if back else Command(front_drum=-1.0))
+                    back_drum=1.0) if back else Command(front_drum=1.0))
                 self.assertFalse(routine.step(12.0)[2])
                 self.assertEqual(routine.step(12.2), ('dumping', Command(), True))
 
@@ -81,7 +82,7 @@ class DumpTests(unittest.TestCase):
         DumpNode.on_selection(node, SimpleNamespace(back_arm_control=1))
         self.assertEqual(routine.step(0)[1].drive, 0.25)
         self.assertEqual(routine.step(2)[0], 'dumping')
-        self.assertEqual(routine.step(2.1)[1], Command(front_drum=-1.0))
+        self.assertEqual(routine.step(2.1)[1], Command(front_drum=1.0))
         self.assertTrue(routine.step(3.2)[2])
 
 

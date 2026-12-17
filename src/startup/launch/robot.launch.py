@@ -58,7 +58,7 @@ def generate_launch_description():
         parameters=[{
             'actuator_speed_aerial': 1.0,
             'actuator_speed_ground': 0.75,
-            'dig_speed': 0.75,
+            'dig_speed': 1.0,
             'dig_time': 3.0,
             'actuator_extend_length_aerial': 0.69,
             'actuator_extend_length_ground': 0.9,
