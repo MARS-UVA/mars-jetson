@@ -67,8 +67,9 @@ blue-forward travel gives positive local X velocity, and a left turn increases y
 
 ## Hardware OAK-D cameras
 
-Both hardware cameras request 512×320 at 10 Hz for RGB, left, right and
-stereo depth. The settings live in `config/oakd_params_blue.yaml` and
+Both hardware cameras request 512×320 at 15 Hz for RGB and 30 Hz for the
+left and right monochrome inputs and stereo depth. The settings live in
+`config/oakd_params_blue.yaml` and
 `config/oakd_params_orange.yaml`. Gazebo has separate camera settings.
 
 After restarting the hardware launch, check each camera in a sourced terminal.
@@ -79,11 +80,12 @@ for side in blue orange; do
     echo "$side $stream"
     ros2 topic echo --once "/rgbd_$side/$stream/camera_info" | grep -E '^(width|height):'
   done
-  timeout 6 ros2 topic hz "/rgbd_$side/rgbd/points"
+  timeout 15 ros2 topic hz "/rgbd_$side/rgbd/points"
 done
 ```
 
-Expect width 512, height 320 and roughly 10 point clouds per second per camera.
+Expect width 512, height 320 and roughly 15 synchronized clouds per second
+per camera. Check that updates continue without repeated Sync node warnings.
 Check that each camera still detects a surveyed tag at the intended distance.
 Run `python3 -m pytest -q src/startup/test/test_oakd_config.py` to check the
 parameter files without hardware.
@@ -102,11 +104,11 @@ in a sourced terminal.
 
 ```bash
 ros2 component list
-timeout 6 ros2 topic hz /rgbd_blue/points_filtered
-timeout 6 ros2 topic hz /rgbd_orange/points_filtered
+timeout 15 ros2 topic hz /rgbd_blue/points_filtered
+timeout 15 ros2 topic hz /rgbd_orange/points_filtered
 ```
 
-Expect three components per camera and continuous updates near 10 Hz.
+Expect three components per camera and continuous updates near the raw cloud rate.
 In RViz, compare each raw and filtered cloud in `base_link`. Confirm that
 the arms disappear while an obstacle beyond each drum remains visible.
 
