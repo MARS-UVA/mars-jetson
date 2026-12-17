@@ -70,6 +70,12 @@ def launch_rtabmap(context):
     if sync_rgbd and not enable_rgbd:
         raise RuntimeError('rtabmap_sync requires enable_rgbd:=true')
 
+    # Only the dedicated hardware database is disposable. An explicit path
+    # opts into persistence, including when resuming the last hardware run.
+    saved_map = LaunchConfiguration('rtabmap_database_path', default='').perform(context).strip()
+    ros_home = Path(context.environment.get('ROS_HOME') or '~/.ros').expanduser()
+    database = Path(saved_map).expanduser() if saved_map else ros_home / 'rtabmap_hardware.db'
+
     marker_priors = LaunchConfiguration('rtabmap_marker_priors').perform(context).strip()
     if marker_priors == 'auto':
         world_name = Path(LaunchConfiguration('choose_sim_map').perform(context)).name
@@ -176,6 +182,8 @@ def launch_rtabmap(context):
 
     parameters = [{
         'use_sim_time': LaunchConfiguration('use_sim_time', default='false'),
+        'database_path': ParameterValue(str(database), value_type=str),
+        'delete_db_on_start': not saved_map,
         'frame_id': 'base_link',
         'map_frame_id': 'map',
         'odom_frame_id': 'odom',

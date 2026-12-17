@@ -1,6 +1,37 @@
-# Optional blue and orange RGB-D simulation
+# Robot startup
 
 For navigation goals on the RTAB-Map map, see [Optional Nav2 navigation](NAVIGATION.md).
+
+## Hardware RTAB-Map database
+
+On `serial` and `canivore`, each launch with `enable_rtabmap:=true` starts a
+fresh map by default. RTAB-Map clears and reuses `$ROS_HOME/rtabmap_hardware.db`
+(`~/.ros/rtabmap_hardware.db` by default). The old `~/.ros/rtabmap.db` stays
+untouched. Disabling RTAB-Map leaves all databases alone.
+
+To resume the last run, append
+`rtabmap_database_path:="${ROS_HOME:-$HOME/.ros}/rtabmap_hardware.db"`
+to the usual hardware launch. The next launch without an explicit path
+will clear that file again. To keep a map across default launches, use a
+separate name such as `rtabmap_database_path:="$HOME/.ros/field.db"` from
+the first run. RTAB-Map creates the file if needed and reopens it whenever
+you supply that path.
+
+To check both launch modes in the Jazzy dev container without starting
+hardware, run these commands from the workspace root.
+
+```bash
+colcon build --symlink-install --packages-select startup
+source setup_terminal.sh
+python3 -m pytest -q src/startup/test/test_hardware_rtabmap.py
+```
+
+The tests check that only the default hardware path enables
+`delete_db_on_start`. During a coordinated hardware run, the RTAB-Map log
+should show the selected database path and, on a repeated default launch,
+the removal of the previous hardware database.
+
+## Optional blue and orange RGB-D simulation
 
 Robot startup launches `DriveStraight` with `/ground_truth/odom` in Gazebo
 and `/aft_mapped_to_init` on the other backends. To run it through the shared

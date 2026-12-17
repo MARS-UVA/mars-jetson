@@ -1,0 +1,52 @@
+"""Check the hardware mapper's database settings without starting any drivers."""
+
+from pathlib import Path
+import runpy
+
+from launch import LaunchContext
+from launch.actions import DeclareLaunchArgument
+import pytest
+import yaml
+
+
+LAUNCH = Path(__file__).resolve().parents[1] / 'launch'
+
+
+def mapper_parameters(**settings):
+    context = LaunchContext()
+    context.launch_configurations.update(
+        ros_namespace='/', enable_rtabmap='true', rtabmap_marker_priors='', **settings)
+    startup = runpy.run_path(str(LAUNCH / 'launch.py'))
+    for action in startup['generate_launch_description']().entities:
+        if isinstance(action, DeclareLaunchArgument):
+            action.execute(context)
+    physical = runpy.run_path(str(LAUNCH / 'physical.launch.py'))
+    mapper, = physical['launch_rtabmap'](context)
+    mapper._perform_substitutions(context)
+    filename, _ = mapper._Node__expanded_parameter_arguments[0]
+    return yaml.safe_load(Path(filename).read_text())['/rtabmap']['ros__parameters']
+
+
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
+def test_fresh_hardware_map_by_default(backend, tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('ROS_HOME', raising=False)
+    params = mapper_parameters(robot_backend=backend)
+    assert params['database_path'] == str(tmp_path / '.ros' / 'rtabmap_hardware.db')
+    assert params['delete_db_on_start'] is True
+
+
+def test_default_database_respects_ros_home(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROS_HOME', str(tmp_path))
+    params = mapper_parameters(robot_backend='serial')
+    assert params['database_path'] == str(tmp_path / 'rtabmap_hardware.db')
+    assert params['delete_db_on_start'] is True
+
+
+@pytest.mark.parametrize('filename', ['rtabmap_hardware.db', 'rtabmap.db', 'field test.db'])
+def test_explicit_database_is_preserved(filename, tmp_path, monkeypatch):
+    monkeypatch.setenv('ROS_HOME', str(tmp_path))
+    path = str(tmp_path / filename)
+    params = mapper_parameters(robot_backend='canivore', rtabmap_database_path=path)
+    assert params['database_path'] == path
+    assert params['delete_db_on_start'] is False

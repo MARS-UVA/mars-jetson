@@ -90,13 +90,17 @@ def generate_launch_description():
         description='Run optional Nav2 navigation with RTAB-Map and all obstacle sensors in Gazebo',
     ), DeclareLaunchArgument(
         'enable_rtabmap', default_value='false',
-        description='Run RTAB-Map with the enabled RGB-D and LiDAR sensors in Gazebo',
+        description='Run RTAB-Map with the enabled sensors',
     ), DeclareLaunchArgument(
         'rtabmap_sync', default_value='false',
         description='Synchronize blue and orange RGB-D cameras for RTAB-Map',
     ), DeclareLaunchArgument(
-        'rtabmap_database_path', default_value='/tmp/rgbd_visual_test.db',
-        description='RTAB-Map database to save or resume',
+        'rtabmap_database_path',
+        default_value=IfElseSubstitution(
+            PythonExpression(["'", backend, "' in ('serial', 'canivore')"]),
+            if_value='', else_value='/tmp/rgbd_visual_test.db',
+        ),
+        description='On hardware, omit for a fresh map or set a path to save or resume',
     ), DeclareLaunchArgument(
         'rtabmap_marker_priors',
         default_value='auto',
