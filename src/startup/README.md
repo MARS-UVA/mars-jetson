@@ -145,10 +145,11 @@ the arms disappear while an obstacle beyond each drum remains visible.
 The hardware LiDAR launch passes `/unilidar/assembled_cloud` through seven
 `pcl_ros::CropBox` components. The first five remove the front and rear
 arms, their links and the chassis using TF. The footprint filter takes
-`/unilidar/cloud_no_body` and removes points within X ±0.808 m, Y ±0.356 m
-and Z −0.09 to 0 m in `base_link`. This fixed box follows the full range of
-arm travel, so it can also hide low objects under a raised drum. It leaves
-the nominal floor outside the box.
+`/unilidar/cloud_no_body` and removes points within X ±0.808 m, Y ±0.40 m
+and Z −0.09 to 0 m in `base_link`. The width matches Nav2's padded footprint
+to remove low returns near the wheels. This fixed box can also hide low
+objects beside the wheels or under a raised drum. It leaves the nominal
+floor outside the box.
 
 The final filter takes `/unilidar/cloud_no_footprint` and removes low returns
 beside the chassis within X ±0.33 m, Y ±0.65 m and Z −0.09 to +0.06 m in

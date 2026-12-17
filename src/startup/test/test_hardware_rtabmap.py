@@ -50,7 +50,7 @@ def crop_removes(name, x, y, z):
                for axis, value in zip('xyz', (x, y, z)))
 
 
-def test_footprint_crop_keeps_floor_and_clearance_margin():
+def test_footprint_crop_covers_padded_width_and_keeps_floor():
     """Check the footprint stage independently of the wider side crop."""
     def removed(x, y, z):
         return crop_removes('footprint', x, y, z)
@@ -58,7 +58,9 @@ def test_footprint_crop_keeps_floor_and_clearance_margin():
     for sign in (-1, 1):
         assert removed(sign * 0.55, sign * 0.34, -0.036)
         assert not removed(sign * 0.82, 0, -0.036)
-        assert not removed(0, sign * 0.36, -0.036)
+        assert removed(0.377, sign * 0.370, -0.078)
+        assert removed(0.55, sign * 0.40, -0.036)
+        assert not removed(0.55, sign * 0.401, -0.036)
     assert not removed(0.55, 0, -0.127)
     assert not removed(0.55, 0, 0.01)
 
