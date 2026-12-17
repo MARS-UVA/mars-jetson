@@ -53,6 +53,19 @@ The adapter should be the only publisher of `/odom_corrected` and the
 `nav_msgs/msg/Odometry`. Check that the pose stays near the origin at rest,
 blue-forward travel gives positive local X velocity, and a left turn increases yaw.
 
+## Hardware obstacle mapping
+
+On `canivore` and `serial`, RTAB-Map evaluates ground height relative to
+`base_link`. The wheel bottoms are at Z = −0.127 m. The ground limit of
+−0.08 m leaves 4.7 cm above a level floor. Surface normals and clustering
+also affect classification. This setting applies to the global map only.
+
+After building and sourcing the workspace, run
+`python3 -m pytest -q src/startup/test/test_hardware_rtabmap.py`.
+During a coordinated hardware check with `enable_rtabmap:=true`, use a fresh
+map and inspect `/rtabmap/map` in RViz. Check that a level floor stays clear
+and that a low rock or 17 cm pipe beyond the robot footprint appears occupied.
+
 ## Hardware RTAB-Map database
 
 On `serial` and `canivore`, each launch with `enable_rtabmap:=true` starts a

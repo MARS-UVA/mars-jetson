@@ -1,10 +1,11 @@
-"""Check the hardware mapper's database settings without starting any drivers."""
+"""Check the hardware mapper settings without starting any drivers."""
 
 from pathlib import Path
 import runpy
 
 from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument
+from launch.utilities import perform_substitutions
 import pytest
 import yaml
 
@@ -12,7 +13,7 @@ import yaml
 LAUNCH = Path(__file__).resolve().parents[1] / 'launch'
 
 
-def mapper_parameters(**settings):
+def hardware_mapper(**settings):
     context = LaunchContext()
     context.launch_configurations.update(
         ros_namespace='/', enable_rtabmap='true', rtabmap_marker_priors='', **settings)
@@ -23,8 +24,28 @@ def mapper_parameters(**settings):
     physical = runpy.run_path(str(LAUNCH / 'physical.launch.py'))
     mapper, = physical['launch_rtabmap'](context)
     mapper._perform_substitutions(context)
+    return mapper, context
+
+
+def mapper_parameters(**settings):
+    mapper, _ = hardware_mapper(**settings)
     filename, _ = mapper._Node__expanded_parameter_arguments[0]
     return yaml.safe_load(Path(filename).read_text())['/rtabmap']['ros__parameters']
+
+
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
+def test_ground_limit_relative_to_wheels(backend):
+    mapper, context = hardware_mapper(robot_backend=backend)
+    args = []
+    for part in mapper.cmd[1:]:
+        arg = perform_substitutions(context, part)
+        if arg == '--ros-args':
+            break
+        args.append(arg)
+    assert args[args.index('--Grid/MapFrameProjection') + 1] == 'false'
+    limit = float(args[args.index('--Grid/MaxGroundHeight') + 1])
+    floor = 0.0508 - 0.1778  # axle height minus wheel radius
+    assert limit - floor == pytest.approx(0.047)
 
 
 @pytest.mark.parametrize('backend', ['serial', 'canivore'])
