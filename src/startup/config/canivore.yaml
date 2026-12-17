@@ -116,25 +116,26 @@ joints:
     feedback_output_end: 0.0
 
   # ---- Drums ----
+  # Blue is front and orange is rear. Use the drivetrain ratio and velocity gains.
   front_drum_joint:
-    can_id: -1
-    gear_ratio: 1.0
+    can_id: 60
+    gear_ratio: 125.0
     inverted: false
     neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
     supply_current_limit: 30.0
-    kP: 0.0
-    kS: 0.0
-    kV: 0.0
+    kP: 0.25
+    kS: 0.2
+    kV: 7.5
   rear_drum_joint:
-    can_id: -1
-    gear_ratio: 1.0
+    can_id: 25
+    gear_ratio: 125.0
     inverted: false
     neutral_mode: coast
     max_velocity: 10.0
     stator_current_limit: 40.0
     supply_current_limit: 30.0
-    kP: 0.0
-    kS: 0.0
-    kV: 0.0
+    kP: 0.25
+    kS: 0.2
+    kV: 7.5

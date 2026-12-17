@@ -102,9 +102,12 @@ During a coordinated hardware test, capture the launch output from the workspace
 ./deploy.sh robot_backend:=canivore 2>&1 | tee /tmp/canivore-startup.log
 ```
 
-With the four wheel IDs configured and the remaining joints set to `-1`, expect four
-configuration times, a wait for 20 signals, and `Activated`. The bus selector `*`
-means Phoenix can choose any CANivore. It does not identify which adapter was chosen.
+With the default configuration, expect six configured TalonFX joints, a wait
+for 30 signals, and `Activated`. The four wheels and both drums have CAN IDs.
+The blue front drum is ID 60 and the orange rear drum is ID 25. Both drums
+use the drivetrain's gear ratio and velocity gains. Verify each drum's
+direction individually before running a dig or dump cycle. The arms still
+echo commands. The bus selector `*` lets Phoenix choose any CANivore.
 
 - If a TalonFX or Talon FXS configuration write returns `TxFailed`, the plugin waits
   100 ms before each retry, up to three attempts total. Look for `attempt 2/3` or
