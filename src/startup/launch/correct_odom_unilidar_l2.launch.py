@@ -1,12 +1,18 @@
 """Publish base odometry from stock Point-LIO and the fixed L2 mount."""
 
 from launch import LaunchDescription
-from launch.substitutions import PathJoinSubstitution
+from launch.actions import OpaqueFunction
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 
-def generate_launch_description():
+def launch_odometry(context):
+    """Wire one IMU source to Point-LIO and preserve the shared odometry output."""
+    source = LaunchConfiguration('point_lio_imu', default='oak_ekf').perform(context)
+    if source not in ('oak_ekf', 'l2'):
+        raise ValueError(f'Unknown Point-LIO IMU source {source!r}')
+    nodes = []
     # Node parameters, including those from the YAML configuration file
     laser_mapping_params = [
         PathJoinSubstitution([
@@ -29,6 +35,11 @@ def generate_launch_description():
             'odom_child_frame_id': 'unilidar_imu',
         }
     ]
+    if source == 'oak_ekf':
+        nodes.append(Node(package='robot_odometry', executable='oak_imu_ekf', output='screen'))
+        laser_mapping_params.append(PathJoinSubstitution([
+            FindPackageShare('startup'), 'config', 'point_lio_oak_ekf.yaml',
+        ]))
 
     # Point-LIO publishes both odometry and TF. Only the adapter may publish
     # corrected base motion on the shared topics.
@@ -48,4 +59,9 @@ def generate_launch_description():
         executable='point_lio_adapter',
         output='screen',
     )
-    return LaunchDescription([laser_mapping_node, adapter])
+    return nodes + [laser_mapping_node, adapter]
+
+
+def generate_launch_description():
+    """Create the hardware Point-LIO launch."""
+    return LaunchDescription([OpaqueFunction(function=launch_odometry)])

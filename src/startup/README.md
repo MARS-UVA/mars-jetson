@@ -70,6 +70,29 @@ The adapter should be the only publisher of `/odom_corrected` and the
 `nav_msgs/msg/Odometry`. Check that the pose stays near the origin at rest,
 blue-forward travel gives positive local X velocity, and a left turn increases yaw.
 
+On hardware, Point-LIO defaults to the dual OAK-D IMU EKF. The raw L2
+cloud still supplies the LiDAR observations. To compare with the original
+IMU source, append `point_lio_imu:=l2` to the hardware launch command.
+
+Check the fused IMU with the robot stationary before a coordinated turn test.
+With both cameras streaming, expect steady output with near-zero angular
+velocity and approximately 9.8 m/s² of acceleration magnitude.
+
+```bash
+source setup_terminal.sh
+ros2 topic hz /imu/oak_fused
+ros2 topic echo /imu/oak_fused --once
+```
+
+For replay or comparison, record both camera IMUs, the L2 cloud and IMU,
+the fused output, and the fixed transforms during the same left and right
+turns.
+
+```bash
+ros2 bag record --topics /rgbd_blue/imu/data /rgbd_orange/imu/data \
+  /unilidar/cloud /unilidar/imu /imu/oak_fused /odom_corrected /joint_states /tf_static
+```
+
 ## Hardware OAK-D cameras
 
 Both OAK-D cameras point 30° below horizontal on `canivore` and `serial`.

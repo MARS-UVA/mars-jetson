@@ -112,6 +112,9 @@ def generate_launch_description():
         'enable_rgbd', default_value=enable_rtabmap,
         description='Add blue and orange RGB-D cameras when using the Gazebo backend',
     ), DeclareLaunchArgument(
+        'point_lio_imu', default_value='oak_ekf', choices=['oak_ekf', 'l2'],
+        description='Hardware Point-LIO IMU source',
+    ), DeclareLaunchArgument(
         'enable_lidar', default_value=enable_rtabmap,
         description='Enable the simulated LiDAR when using the Gazebo backend',
     ), DeclareLaunchArgument(

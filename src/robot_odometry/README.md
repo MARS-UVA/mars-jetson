@@ -4,6 +4,21 @@
 blue-forward Bruno odometry. The [hardware launch](../startup/README.md#hardware-odometry)
 starts it alongside Point-LIO.
 
+On hardware, `oak_imu_ekf` fuses raw gyro and accelerometer samples from
+`/rgbd_blue/imu/data` and `/rgbd_orange/imu/data` by default. It uses the
+robot's camera optical transforms and the IMU offsets read from the two
+OAK-D Wide calibrations. Verify the calibration before replacing either
+camera or changing the mount.
+
+The EKF tracks angular velocity, angular acceleration, and specific force
+at the `unilidar_imu` origin. Each measurement accounts for tangential and
+centripetal acceleration at that camera's location. The node queues samples
+for 40 ms to process them in timestamp order. It publishes reliable
+`sensor_msgs/msg/Imu` on `/imu/oak_fused` with the sensor timestamp and
+gravity still present. Point-LIO integrates those measurements. Fusion
+continues with one camera if the other drops out and stops publishing
+when both streams stop. The node reports missing streams in its log.
+
 ## Build and verify without hardware
 
 From the workspace root in the Jazzy container, run
@@ -17,6 +32,8 @@ colcon test-result --test-result-base build/robot_odometry --verbose
 
 Expect zero failures. The tests cover a backwards, upside-down sensor, forward
 motion after a turn, rotation with an offset IMU, timestamps and covariance.
+They also check acceleration compensation with both cameras, operation
+after one camera stops, and rejection of late or invalid measurements.
 
 ## Run and connect
 

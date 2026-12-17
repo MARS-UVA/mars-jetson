@@ -1,0 +1,7 @@
+/laserMapping:
+  ros__parameters:
+    common.imu_topic: /imu/oak_fused
+    # Point-LIO transforms LiDAR points into IMU coordinates. The URDF stores
+    # the inverse translation because its joint locates the IMU in LiDAR axes.
+    mapping.extrinsic_T: [0.007698, 0.014655, -0.00667]
+    mapping.imu_time_inte: 0.01
