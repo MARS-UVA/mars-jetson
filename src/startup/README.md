@@ -186,6 +186,11 @@ fresh map by default. RTAB-Map clears and reuses `$ROS_HOME/rtabmap_hardware.db`
 (`~/.ros/rtabmap_hardware.db` by default). The old `~/.ros/rtabmap.db` stays
 untouched. Disabling RTAB-Map leaves all databases alone.
 
+Hardware mapping sets `Rtabmap/TimeThr` to zero so slow updates alone do
+not evict nodes from working memory. Memory use may grow on longer runs.
+After AprilTag localization, monitor `ros2 run tf2_ros tf2_echo map odom`
+and check that the correction stays consistent when the tag leaves view.
+
 To resume the last run, append
 `rtabmap_database_path:="${ROS_HOME:-$HOME/.ros}/rtabmap_hardware.db"`
 to the usual hardware launch. The next launch without an explicit path

@@ -99,8 +99,8 @@ def test_side_crop_removes_low_returns_only_beside_chassis():
         assert not crop_removes('side', 0, sign * 0.5, 0.061)
 
 
-@pytest.mark.parametrize('backend', ['serial', 'canivore'])
-def test_ground_limit_relative_to_wheels(backend):
+def mapper_arguments(backend):
+    """Return RTAB-Map arguments before the ROS options."""
     mapper, context = hardware_mapper(robot_backend=backend)
     args = []
     for part in mapper.cmd[1:]:
@@ -108,6 +108,19 @@ def test_ground_limit_relative_to_wheels(backend):
         if arg == '--ros-args':
             break
         args.append(arg)
+    return args
+
+
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
+def test_slow_updates_do_not_trigger_eviction(backend):
+    """Disable the processing time threshold for hardware mapping."""
+    args = mapper_arguments(backend)
+    assert float(args[args.index('--Rtabmap/TimeThr') + 1]) == 0.0
+
+
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
+def test_ground_limit_relative_to_wheels(backend):
+    args = mapper_arguments(backend)
     assert args[args.index('--Grid/MapFrameProjection') + 1] == 'false'
     limit = float(args[args.index('--Grid/MaxGroundHeight') + 1])
     floor = 0.0508 - 0.1778  # axle height minus wheel radius

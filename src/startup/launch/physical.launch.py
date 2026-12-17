@@ -165,9 +165,9 @@ def launch_rtabmap(context):
         '--Grid/FootprintWidth 1.00 '
         '--Grid/FootprintHeight 0.60 '
         # -------------------------------------------------------------
-        # Memory Caps
+        # Keep slow updates from evicting nodes that anchor the map to AprilTags.
         # -------------------------------------------------------------
-        '--Rtabmap/TimeThr 85.0 '
+        '--Rtabmap/TimeThr 0 '
         '--Rtabmap/MemoryThr 0 '
         # -------------------------------------------------------------
         # AprilTag Marker Priors
