@@ -40,6 +40,25 @@ def test_mapper_uses_filtered_lidar(backend):
         '/unilidar/assembled_cloud_filtered')
 
 
+def test_footprint_crop_keeps_floor_and_clearance_margin():
+    """Check low returns near the drums and points just outside the physical envelope."""
+    config = LAUNCH.parent / 'config' / 'cropboxes' / 'footprint_cropbox.yaml'
+    box = yaml.safe_load(config.read_text())['footprint_crop_box_filter']['ros__parameters']
+    assert box['input_frame'] == 'base_link'
+    assert box['negative'] is True
+
+    def removed(x, y, z):
+        return all(box[f'min_{axis}'] <= value <= box[f'max_{axis}']
+                   for axis, value in zip('xyz', (x, y, z)))
+
+    for sign in (-1, 1):
+        assert removed(sign * 0.55, sign * 0.34, -0.036)
+        assert not removed(sign * 0.82, 0, -0.036)
+        assert not removed(0, sign * 0.36, -0.036)
+    assert not removed(0.55, 0, -0.127)
+    assert not removed(0.55, 0, 0.01)
+
+
 @pytest.mark.parametrize('backend', ['serial', 'canivore'])
 def test_ground_limit_relative_to_wheels(backend):
     mapper, context = hardware_mapper(robot_backend=backend)
