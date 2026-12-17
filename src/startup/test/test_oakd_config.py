@@ -22,17 +22,20 @@ def test_oakd_streams(side):
     assert params['rgb']['i_synced'] and params['stereo']['i_synced']
 
 
-@pytest.mark.parametrize('backend,tilt', [
-    ('canivore', 30), ('serial', 30), ('gazebo', 15), ('mock', 15),
+@pytest.mark.parametrize('backend,tilt,mount_z', [
+    ('canivore', 30, 0.127), ('serial', 30, 0.127),
+    ('gazebo', 15, 0.0508), ('mock', 15, 0.0508),
 ])
-def test_camera_optical_axes(backend, tilt):
-    """Trace each camera's optical +Z through the fixed joints to base_link."""
+def test_camera_mounts(backend, tilt, mount_z):
+    """Check each camera's height and trace its viewing direction to base_link."""
     path = Path(__file__).resolve().parents[1] / 'urdf/robot/urdf/robot.urdf.xacro'
     model = xacro.process_file(str(path), mappings={
         'robot_backend': backend, 'serial_port': '/dev/null', 'camera_update_rate': '15',
     })
     root = ET.fromstring(model.toxml())
     joints = {j.find('child').get('link'): j for j in root.findall('joint')}
+    for link in ('front_camera_link', 'rear_camera_link'):
+        assert float(joints[link].find('origin').get('xyz').split()[2]) == pytest.approx(mount_z)
     for side, sign in [('blue', 1), ('orange', -1)]:
         frame = f'rgbd_{side}_rgb_camera_optical_frame'
         x, y, z = 0, 0, 1

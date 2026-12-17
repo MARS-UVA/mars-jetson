@@ -20,8 +20,8 @@ when new batches can start. Each batch needs 100 nonempty camera messages.
 On `canivore` and `serial`, the L2 hangs upside down. Looking down with blue
 forward, the four mounting screws form a + and the cable outlet points 22.5°
 right of blue. The cloud's +X axis points away from the outlet, giving 157.5°
-yaw and 180° roll in `base_link`. For hardware, the provisional 0.55 m
-height above the nominal floor places the L2 at Z = 0.4738 m relative to
+yaw and 180° roll in `base_link`. The measured hardware height of 0.589 m
+above the nominal floor places the L2 at Z = 0.5128 m relative to
 `base_link`. Gazebo and mock retain Z = 0.55 m relative to `base_link`.
 See the [Unitree mounting drawing](https://oss-global-cdn.unitree.com/static/Unitree%204D%20LiDAR%20L2%20User%20Manual.pdf#page=10)
 and [IMU offset](../unilidar_sdk2/README.md#2-coordinate-system-definition).
@@ -34,7 +34,7 @@ After building and sourcing the workspace, run
 `python3 -m pytest -q src/startup/test/test_lidar_mount.py` without hardware.
 Expect four passes. During hardware bringup, run
 `ros2 run tf2_ros tf2_echo base_link unilidar_lidar` and check for a fixed
-Z translation of 0.4738 m, roll of ±180°, pitch of 0° and yaw of 157.5°.
+Z translation of 0.5128 m, roll of ±180°, pitch of 0° and yaw of 157.5°.
 With the robot stationary, view `/unilidar/cloud` in RViz with fixed frame
 `base_link`. Check that a target toward blue appears along +X and that a
 level floor aligns with the wheel bottoms at Z = −0.0762 m. Verify that a
@@ -112,6 +112,8 @@ floor 0.0762 m below `base_link`. Check that against a fresh level scan.
 ## Hardware OAK-D cameras
 
 Both OAK-D cameras point 30° below horizontal on `canivore` and `serial`.
+Their optical centers are 8 inches (0.2032 m) above the nominal floor,
+or Z = 0.127 m in `base_link`.
 The generated robot description uses 15° for Gazebo and mock. Expand
 `urdf/robot/urdf/robot.urdf.xacro` to select the backend's camera tilt.
 

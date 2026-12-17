@@ -46,7 +46,7 @@ def test_lidar_mount(backend):
 
     axle = root.find("joint[@name='front_left_wheel_joint']/origin")
     floor_z = float(axle.get('xyz').split()[2]) - 0.127
-    assert height - floor_z == pytest.approx(0.55)
+    assert height - floor_z == pytest.approx(0.589)
     assert roll == pytest.approx(math.pi)
     assert yaw - math.pi == pytest.approx(math.radians(-22.5))
     joint('unilidar_cloud_joint', 'unilidar_link', 'unilidar_lidar')

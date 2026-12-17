@@ -14,6 +14,9 @@
   <xacro:property name="physical_l2" value="${'$(arg robot_backend)' in ('serial', 'canivore')}" />
   <xacro:property name="wheel_radius" value="${0.127 if physical_l2 else 0.1778}" />
   <xacro:property name="wheel_mesh_radial_scale" value="${wheel_radius / 0.1778}" />
+  <!-- The CAD axle is 0.0508 m above base_link. Convert measured floor heights. -->
+  <xacro:property name="nominal_floor_z" value="${0.0508 - wheel_radius}" />
+  <xacro:property name="oak_mount_z" value="${0.2032 + nominal_floor_z if physical_l2 else 0.0508}" />
   <xacro:include filename="$(find startup)/urdf/robot/urdf/robot.urdf" />
 
   <!-- Navigation convention: +X points toward the blue drums (-Y of CAD).
@@ -26,8 +29,7 @@
     <origin xyz="0 0 0" rpy="0 0 ${pi / 2}" />
   </joint>
 
-  <!-- The CAD axle is 0.0508 m above base_link. Hardware L2 height is provisional. -->
-  <xacro:property name="l2_mount_z" value="${0.55 + 0.0508 - wheel_radius if physical_l2 else 0.55}" />
+  <xacro:property name="l2_mount_z" value="${0.589 + nominal_floor_z if physical_l2 else 0.55}" />
   <joint name="unilidar_joint" type="fixed">
     <parent link="frame_assembly"/>
     <child link="unilidar_link"/>
