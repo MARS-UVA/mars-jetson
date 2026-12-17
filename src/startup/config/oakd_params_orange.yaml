@@ -13,13 +13,27 @@
 
     rgb:
       i_publish_topic: true
-      i_fps: 15.0
-      i_resolution: "1080P"
+      i_fps: 10.0
+      i_width: 512
+      i_height: 320
       i_board_socket_id: 0
 
       i_synced: true
     
+    left:
+      i_fps: 10.0
+      i_width: 512
+      i_height: 320
+
+    right:
+      i_fps: 10.0
+      i_width: 512
+      i_height: 320
+
     stereo:
+      i_fps: 10.0
+      i_width: 512
+      i_height: 320
       i_depth_preset: "ROBOTICS"   # Optimized for dense coverage on flat surfaces
       i_extended_disp: true            # Resolves objects down to ~0.35m
       i_subpixel: false                # Prevents Myriad X disparity buffer overflow with extended_disp

@@ -65,6 +65,29 @@ The adapter should be the only publisher of `/odom_corrected` and the
 `nav_msgs/msg/Odometry`. Check that the pose stays near the origin at rest,
 blue-forward travel gives positive local X velocity, and a left turn increases yaw.
 
+## Hardware OAK-D cameras
+
+Both hardware cameras request 512×320 at 10 Hz for RGB, left, right and
+stereo depth. The settings live in `config/oakd_params_blue.yaml` and
+`config/oakd_params_orange.yaml`. Gazebo has separate camera settings.
+
+After restarting the hardware launch, check each camera in a sourced terminal.
+
+```bash
+for side in blue orange; do
+  for stream in rgb stereo; do
+    echo "$side $stream"
+    ros2 topic echo --once "/rgbd_$side/$stream/camera_info" | grep -E '^(width|height):'
+  done
+  timeout 6 ros2 topic hz "/rgbd_$side/rgbd/points"
+done
+```
+
+Expect width 512, height 320 and roughly 10 point clouds per second per camera.
+Check that each camera still detects a surveyed tag at the intended distance.
+Run `python3 -m pytest -q src/startup/test/test_oakd_config.py` to check the
+parameter files without hardware.
+
 ## Hardware obstacle mapping
 
 The hardware LiDAR launch passes `/unilidar/assembled_cloud` through five
