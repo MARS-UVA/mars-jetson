@@ -42,10 +42,16 @@ def test_enabled_navigation_requires_mapping_and_sensors(missing):
         launch['launch_nav2'](context(**settings))
 
 
-def test_integrated_navigation_requires_gazebo():
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
+def test_physical_navigation_forwards_costmap_backend(backend):
     launch = runpy.run_path(str(ROOT / 'launch/launch.py'))
-    with pytest.raises(RuntimeError, match='robot_backend'):
-        launch['launch_nav2'](context(enable_nav2='true', robot_backend='serial'))
+    ctx = context(enable_nav2='true', enable_rtabmap='true', robot_backend=backend)
+    assert launch['launch_nav2'](ctx) == []
+    physical = runpy.run_path(str(ROOT / 'launch/physical.launch.py'))
+    include, = physical['launch_nav2'](ctx)
+    arguments = dict(include.launch_arguments)
+    assert perform_substitutions(ctx, [arguments['robot_backend']]) == backend
+    assert arguments['odom_topic'] == '/odom_corrected'
 
 
 def test_deploy_arguments_supply_sensor_defaults_and_simulation_clock():

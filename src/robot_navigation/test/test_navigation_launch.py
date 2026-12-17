@@ -61,6 +61,23 @@ def launch_overrides(node):
     return result
 
 
+@pytest.mark.parametrize('backend,origin,minimum', [
+    ('canivore', -0.15, -0.08),
+    ('serial', -0.15, -0.08),
+    ('gazebo', -0.10, 0.05),
+    ('mock', -0.10, 0.05),
+])
+@pytest.mark.parametrize('lidar', ['true', 'false'])
+def test_obstacle_heights(backend, origin, minimum, lidar):
+    nodes = expanded_nodes(robot_backend=backend, enable_local_lidar=lidar)
+    local = parameters(nodes['controller_server'])['local_costmap']['local_costmap']
+    voxel = local['ros__parameters']['voxel_layer']
+    assert voxel['origin_z'] == origin
+    assert voxel['min_obstacle_height'] == minimum
+    for source in ('rgbd_blue', 'rgbd_orange', 'lidar'):
+        assert voxel[source]['min_obstacle_height'] == minimum
+
+
 @pytest.mark.parametrize('planner_choice,planner_id,plugin_type', [
     ('smac', 'SmacPlanner', 'nav2_smac_planner::SmacPlannerHybrid'),
     ('theta_star', 'ThetaStar', 'nav2_theta_star_planner::ThetaStarPlanner'),

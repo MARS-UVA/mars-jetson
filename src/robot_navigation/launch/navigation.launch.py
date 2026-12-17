@@ -23,6 +23,7 @@ DEFAULT_PLANNER = 'smac'
 
 
 def launch_navigation(context):
+    backend = LaunchConfiguration('robot_backend', default='gazebo').perform(context)
     local_lidar = IfCondition(
         LaunchConfiguration('enable_local_lidar', default='false')).evaluate(context)
     planner_choices = {
@@ -48,6 +49,11 @@ def launch_navigation(context):
             'odom_topic': LaunchConfiguration('odom_topic'),
         }
         if filename == 'local_costmap.yaml':
+            if backend in ('serial', 'canivore'):
+                # Level hardware odom starts at base_link, 0.127 m above the floor.
+                # Rewrite the voxel layer and every source's height filter together.
+                rewrites['min_obstacle_height'] = '-0.08'
+                rewrites['origin_z'] = '-0.15'
             rewrites[
                 'local_costmap.local_costmap.ros__parameters.voxel_layer.observation_sources'
             ] = 'rgbd_blue rgbd_orange lidar' if local_lidar else 'rgbd_blue rgbd_orange'
@@ -146,6 +152,8 @@ def launch_navigation(context):
 
 def generate_launch_description():
     return LaunchDescription([
+        DeclareLaunchArgument('robot_backend', default_value='gazebo',
+                              description='Select the local costmap floor reference'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('arena_name', default_value='ARENA_NASA'),
         DeclareLaunchArgument('autostart', default_value='true'),

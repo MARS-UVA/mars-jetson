@@ -53,7 +53,20 @@ controller server loads `controller.yaml`, then the selected
 tolerances. Keep the
 costmaps' nested ROS node namespaces when editing these files.
 
-Launch arguments:
+## Local obstacle heights
+
+The hardware launch forwards `robot_backend` to Nav2. For `serial` and `canivore`,
+the local voxel grid starts at Z = −0.15 m in `odom`. Both RGB-D cameras, optional
+LiDAR and the voxel layer accept points starting at −0.08 m, about 4.7 cm above
+the nominal floor. This assumes a level start and stable vertical odometry.
+Gazebo and standalone launches default to a 0.05 m minimum above Z = 0.
+
+After building and sourcing the workspace, run
+`python3 -m pytest -q src/robot_navigation/test/test_navigation_launch.py -k obstacle_heights`.
+Expect eight passes. During a hardware test, check `/local_costmap/costmap` in RViz
+for a clear floor and a marked 17 cm pipe within camera range outside the footprint.
+
+## Launch arguments
 
 - `config_dir`: directory holding the YAML files in the table above; defaults
   to this package's installed `config` directory.

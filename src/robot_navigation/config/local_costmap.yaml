@@ -14,6 +14,8 @@
 #
 # Height limits are in the costmap fixed frame, not the camera optical frame.
 # Gazebo ground-truth odom uses world coordinates: flat ground is z=0.
+# On serial and canivore, navigation.launch.py overrides origin_z to -0.15
+# and every min_obstacle_height to -0.08 for the nominal floor at -0.127 m.
 # Reject returns below 0.05 m (5 cm above that ground). A height cut alone
 # does not segment ground on slopes. The optional LiDAR prefilter below uses
 # base_link coordinates instead, where nominal ground is about -0.13 m.
@@ -57,7 +59,7 @@ local_costmap:
         publish_voxel_map: false
         origin_z: -0.10
         z_resolution: 0.10
-        z_voxels: 16 # Grid top: 1.50 m; source heights stay inside this grid.
+        z_voxels: 16 # Grid top is 1.50 m in Gazebo and 1.45 m on hardware.
         min_obstacle_height: 0.05
         max_obstacle_height: 1.45
         mark_threshold: 0

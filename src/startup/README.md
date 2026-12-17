@@ -58,7 +58,9 @@ blue-forward travel gives positive local X velocity, and a left turn increases y
 On `canivore` and `serial`, RTAB-Map evaluates ground height relative to
 `base_link`. The wheel bottoms are at Z = −0.127 m. The ground limit of
 −0.08 m leaves 4.7 cm above a level floor. Surface normals and clustering
-also affect classification. This setting applies to the global map only.
+also affect classification. The hardware launch forwards the backend to
+[Nav2](../robot_navigation/README.md#local-obstacle-heights) so its local
+costmap uses the same nominal height limit in `odom`.
 
 After building and sourcing the workspace, run
 `python3 -m pytest -q src/startup/test/test_hardware_rtabmap.py`.

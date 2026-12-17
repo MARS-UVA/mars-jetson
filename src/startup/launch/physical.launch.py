@@ -241,6 +241,7 @@ def launch_nav2(context):
             FindPackageShare('robot_navigation'), 'launch', 'navigation.launch.py',
         ])),
         launch_arguments={
+            'robot_backend': LaunchConfiguration('robot_backend'),
             'use_sim_time': LaunchConfiguration('use_sim_time', default='false'),
             'odom_topic': '/odom_corrected',
             'enable_local_lidar': LaunchConfiguration('enable_local_lidar', default='false'),
