@@ -24,8 +24,8 @@
   </joint>
 
   <xacro:property name="physical_l2" value="${'$(arg robot_backend)' in ('serial', 'canivore')}" />
-  <!-- Hardware mount measured from the floor. base_link is 0.127 m above it. -->
-  <xacro:property name="l2_mount_z" value="${0.50 - 0.127 if physical_l2 else 0.55}" />
+  <!-- Floor scans place the L2 origin 0.60 m above ground and base_link is at 0.127 m. -->
+  <xacro:property name="l2_mount_z" value="${0.60 - 0.127 if physical_l2 else 0.55}" />
   <joint name="unilidar_joint" type="fixed">
     <parent link="frame_assembly"/>
     <child link="unilidar_link"/>
