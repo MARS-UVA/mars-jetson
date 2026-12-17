@@ -13,10 +13,11 @@ import yaml
 LAUNCH = Path(__file__).resolve().parents[1] / 'launch'
 
 
-def hardware_mapper(**settings):
+def hardware_mapper(rtabmap_marker_priors='', **settings):
     context = LaunchContext()
     context.launch_configurations.update(
-        ros_namespace='/', enable_rtabmap='true', rtabmap_marker_priors='', **settings)
+        ros_namespace='/', enable_rtabmap='true',
+        rtabmap_marker_priors=rtabmap_marker_priors, **settings)
     startup = runpy.run_path(str(LAUNCH / 'launch.py'))
     for action in startup['generate_launch_description']().entities:
         if isinstance(action, DeclareLaunchArgument):
@@ -31,6 +32,27 @@ def mapper_parameters(**settings):
     mapper, _ = hardware_mapper(**settings)
     filename, _ = mapper._Node__expanded_parameter_arguments[0]
     return yaml.safe_load(Path(filename).read_text())['/rtabmap']['ros__parameters']
+
+
+@pytest.mark.parametrize('backend', ['serial', 'canivore'])
+@pytest.mark.parametrize('arena, prior, expected', [
+    ('ARENA_12X12', 'auto', '1 0 0 0.25 1.57079632679 0 1.57079632679'),
+    ('ARENA_NASA', 'auto', '1 0.005 1 0.25 1.57079632679 0 1.57079632679'),
+    ('ARENA_12X12', '1 2 3 0.4 0 0 0', '1 2 3 0.4 0 0 0'),
+    ('ARENA_12X12', '', ''),
+])
+def test_hardware_tag_prior(backend, arena, prior, expected):
+    """Check the pose sent to RTAB-Map, including explicit overrides."""
+    params = mapper_parameters(
+        robot_backend=backend, arena_name=arena, rtabmap_marker_priors=prior)
+    if not expected:
+        assert params['config_path'] == ''
+        return
+    path = Path(params['config_path'])
+    try:
+        assert f'Marker\\Priors = {expected}' in path.read_text().splitlines()
+    finally:
+        path.unlink()
 
 
 @pytest.mark.parametrize('backend', ['serial', 'canivore'])

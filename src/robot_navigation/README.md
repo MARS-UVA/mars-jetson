@@ -229,8 +229,9 @@ ros2 run robot_navigation arena_markers_node --ros-args -p arena_name:=ARENA_12X
 
 The outlines should span 0 to 3.6576 m on both map axes. Each axis scales
 independently from the NASA layout, including the berm mask and both approach
-positions. Headings stay fixed. Check AprilTag priors separately because
-arena selection leaves localization unchanged. Bruno's fixed entry target
+positions. Headings stay fixed. On hardware, the startup launch's automatic
+AprilTag prior places tag 1 at (0, 0, 0.25) m facing +X for this arena.
+Gazebo keeps the selected world's prior. Bruno's fixed entry target
 at Y = 0.90 m lies just outside the scaled berm (upper edge Y ≈ 0.88 m).
 Verify the physical layout before using one-cycle autonomy.
 

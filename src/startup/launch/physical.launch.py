@@ -13,7 +13,7 @@ from launch.conditions import IfCondition
 from launch_ros.actions import SetParameter, SetRemap
 
 from pathlib import Path
-from startup.marker_priors import ARENA_APRILTAG_PRIORS
+from startup.marker_priors import ARENA_12X12_APRILTAG_PRIORS, ARENA_APRILTAG_PRIORS
 import math
 import tempfile
 
@@ -77,7 +77,10 @@ def launch_rtabmap(context):
     database = Path(saved_map).expanduser() if saved_map else ros_home / 'rtabmap_hardware.db'
 
     marker_priors = LaunchConfiguration('rtabmap_marker_priors').perform(context).strip()
-    if marker_priors == 'auto':
+    arena_name = LaunchConfiguration('arena_name', default='').perform(context)
+    if marker_priors == 'auto' and arena_name == 'ARENA_12X12':
+        marker_priors = ARENA_12X12_APRILTAG_PRIORS
+    elif marker_priors == 'auto':
         world_name = Path(LaunchConfiguration('choose_sim_map').perform(context)).name
         if world_name not in ARENA_APRILTAG_PRIORS:
             raise RuntimeError('Set rtabmap_marker_priors explicitly for a custom world')

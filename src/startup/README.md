@@ -366,8 +366,15 @@ sourced container. All cases should pass.
 
 ### Anchor a fresh RTAB-Map map with surveyed AprilTags
 
-`rtabmap_marker_priors:=auto` selects tag 1's surveyed pose for the selected
-bundled world. Each world's lower-X/lower-Y interior corner is `(0, 0)`.
+On hardware (`canivore` or `serial`), `arena_name:=ARENA_12X12` with the
+default `rtabmap_marker_priors:=auto` places the center of tag 1's printed
+face at `(0, 0, 0.25)` m, facing +X. To verify the prior with the robot
+stationary, open AprilTagGate with tag 1 visible and compare the robot's
+pose from `ros2 run tf2_ros tf2_echo map base_link` with its measured
+position relative to the tag.
+
+For other hardware layouts and in Gazebo, `auto` selects tag 1's surveyed
+pose for the bundled world. Each world's lower-X/lower-Y interior corner is `(0, 0)`.
 The NASA worlds span `x=0..6.88`, `y=0..5`; the UCF clear interior spans
 `x=0..9.04`, `y=0..4.47` (excluding wall thickness).
 
