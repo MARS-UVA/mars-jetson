@@ -1,6 +1,7 @@
 #include "canivore_hardware/canivore_hardware.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <numbers>
 #include <set>
@@ -25,6 +26,25 @@ constexpr double kTwoPi = 2.0 * std::numbers::pi;
 
 double rad_to_turns(double rad) {return rad / kTwoPi;}
 double turns_to_rad(double turns) {return turns * kTwoPi;}
+
+using Clock = std::chrono::steady_clock;
+
+double elapsed_ms(Clock::time_point start)
+{
+  return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
+
+void log_bus_status(const rclcpp::Logger & logger, const p6::CANBus & bus)
+{
+  const auto state = bus.GetStatus();
+  if (!state.Status.IsOK()) {
+    RCLCPP_WARN(logger, "CAN bus status unavailable: %s", state.Status.GetName());
+    return;
+  }
+  RCLCPP_INFO(logger,
+    "CAN bus utilization %.1f%%, bus off count %u, TX full count %u, REC %u, TEC %u",
+    100.0 * state.BusUtilization, state.BusOffCount, state.TxFullCount, state.REC, state.TEC);
+}
 
 // ---- Parameter helpers. URDF params are always strings; these parse them with defaults. ----
 
@@ -274,8 +294,6 @@ CallbackReturn CanivoreHardware::on_init(
     RCLCPP_WARN(get_logger(), "No node available; feedback topics will not be published");
   }
 
-  RCLCPP_INFO(get_logger(), "Configured %zu joints on CAN bus '%s'", motors_.size(),
-    canbus_name_.c_str());
   return CallbackReturn::SUCCESS;
 }
 
@@ -299,27 +317,32 @@ void CanivoreHardware::collect_signals(JointMotor & m, Device & device)
 CallbackReturn CanivoreHardware::on_configure(const rclcpp_lifecycle::State &)
 {
   signals_.clear();
-  const bool any_connected =
-    std::any_of(motors_.begin(), motors_.end(), [](const auto & m) {return m.connected();});
-  if (!any_connected) {
+  const auto connected =
+    std::count_if(motors_.begin(), motors_.end(), [](const auto & m) {return m.connected();});
+  if (connected == 0) {
     RCLCPP_WARN(get_logger(), "No joints have a CAN ID; running with every joint echoing commands");
     return CallbackReturn::SUCCESS;
   }
 
+  RCLCPP_INFO(get_logger(), "CAN bus selector '%s': %td of %zu joints have CAN IDs",
+    canbus_name_.c_str(), connected, motors_.size());
   canbus_ = std::make_unique<p6::CANBus>(canbus_name_);
   for (auto & m : motors_) {
     if (!m.connected()) {
       continue;
     }
+    const auto start = Clock::now();
     if (m.device_type == DeviceType::TalonFX) {
       m.talon_fx = std::make_unique<p6::hardware::TalonFX>(m.can_id, *canbus_);
       if (!configure_talon_fx(m)) {
+        log_bus_status(get_logger(), *canbus_);
         return CallbackReturn::ERROR;
       }
       collect_signals(m, *m.talon_fx);
     } else {
       m.talon_fxs = std::make_unique<p6::hardware::TalonFXS>(m.can_id, *canbus_);
       if (!configure_talon_fxs(m)) {
+        log_bus_status(get_logger(), *canbus_);
         return CallbackReturn::ERROR;
       }
       collect_signals(m, *m.talon_fxs);
@@ -328,16 +351,25 @@ CallbackReturn CanivoreHardware::on_configure(const rclcpp_lifecycle::State &)
         signals_.push_back(m.analog_signal);
       }
     }
+    RCLCPP_INFO(get_logger(), "Configured joint '%s' CAN ID %d in %.1f ms",
+      m.name.c_str(), m.can_id, elapsed_ms(start));
   }
 
   // Ask for the signals we use at a steady rate, then turn off every status frame we don't use.
-  p6::BaseStatusSignal::SetUpdateFrequencyForAll(units::hertz_t{status_frequency_hz_}, signals_);
+  const auto frequency = p6::BaseStatusSignal::SetUpdateFrequencyForAll(
+    units::hertz_t{status_frequency_hz_}, signals_);
+  if (!frequency.IsOK()) {
+    RCLCPP_WARN(get_logger(), "SetUpdateFrequencyForAll: %s", frequency.GetName());
+  }
   for (auto & m : motors_) {
-    if (m.talon_fx) {
-      m.talon_fx->OptimizeBusUtilization();
+    if (!m.has_hardware()) {
+      continue;
     }
-    if (m.talon_fxs) {
-      m.talon_fxs->OptimizeBusUtilization();
+    const auto status = m.talon_fx ?
+      m.talon_fx->OptimizeBusUtilization() : m.talon_fxs->OptimizeBusUtilization();
+    if (!status.IsOK()) {
+      RCLCPP_WARN(get_logger(), "Joint '%s' CAN ID %d OptimizeBusUtilization: %s",
+        m.name.c_str(), m.can_id, status.GetName());
     }
   }
   return CallbackReturn::SUCCESS;
@@ -393,8 +425,8 @@ bool CanivoreHardware::configure_talon_fx(JointMotor & m)
   if (m.initial_position) {
     const auto pos_status = m.talon_fx->SetPosition(units::turn_t{rad_to_turns(*m.initial_position)});
     if (!pos_status.IsOK()) {
-      RCLCPP_ERROR(get_logger(), "Joint '%s': could not set initial position: %s",
-        m.name.c_str(), pos_status.GetName());
+      RCLCPP_ERROR(get_logger(), "Joint '%s' CAN ID %d: could not set initial position: %s",
+        m.name.c_str(), m.can_id, pos_status.GetName());
       return false;
     }
   }
@@ -470,7 +502,17 @@ CallbackReturn CanivoreHardware::on_cleanup(const rclcpp_lifecycle::State &)
 CallbackReturn CanivoreHardware::on_activate(const rclcpp_lifecycle::State &)
 {
   if (!signals_.empty()) {
-    p6::BaseStatusSignal::WaitForAll(units::second_t{activation_timeout_s_}, false, signals_);
+    RCLCPP_INFO(get_logger(), "Waiting for %zu CAN signals (requested %.1f Hz, timeout %.3f s)",
+      signals_.size(), status_frequency_hz_, activation_timeout_s_);
+    const auto start = Clock::now();
+    const auto wait = p6::BaseStatusSignal::WaitForAll(
+      units::second_t{activation_timeout_s_}, false, signals_);
+    if (wait.IsOK()) {
+      RCLCPP_INFO(get_logger(), "WaitForAll succeeded in %.1f ms", elapsed_ms(start));
+    } else {
+      RCLCPP_WARN(get_logger(), "WaitForAll returned %s after %.1f ms",
+        wait.GetName(), elapsed_ms(start));
+    }
     bool all_ok = true;
     for (auto & m : motors_) {
       if (!m.has_hardware()) {
@@ -478,12 +520,28 @@ CallbackReturn CanivoreHardware::on_activate(const rclcpp_lifecycle::State &)
       }
       const auto status = m.position_signal->GetStatus();
       if (!status.IsOK()) {
-        RCLCPP_ERROR(get_logger(), "Joint '%s': %s CAN ID %d not responding on bus '%s': %s",
+        RCLCPP_ERROR(get_logger(), "Joint '%s': %s CAN ID %d on bus '%s' position: %s",
           m.name.c_str(), m.talon_fx ? "TalonFX" : "Talon FXS", m.can_id, canbus_name_.c_str(),
           status.GetName());
         all_ok = false;
       }
+      // These cached statuses are diagnostic only. Position controls activation.
+      const auto check = [&](const char * name, p6::BaseStatusSignal * signal) {
+          const auto result = signal->GetStatus();
+          if (!result.IsOK()) {
+            RCLCPP_WARN(get_logger(), "Joint '%s' CAN ID %d %s: %s",
+              m.name.c_str(), m.can_id, name, result.GetName());
+          }
+        };
+      check("velocity", m.velocity_signal);
+      check("stator current", m.current_signal);
+      check("temperature", m.temperature_signal);
+      check("supply voltage", m.supply_signal);
+      if (m.analog_signal) {
+        check("analog voltage", m.analog_signal);
+      }
     }
+    log_bus_status(get_logger(), *canbus_);
     if (!all_ok) {
       return CallbackReturn::ERROR;
     }

@@ -94,10 +94,31 @@ interfaces are filled if present. Effort is reported as motor current in amps.
 Settings are applied to the devices every time the plugin configures, so anything set by hand
 in Phoenix Tuner X (gains, limits, inversion, brake mode) is overwritten.
 
+## Checking startup on hardware
+
+During a coordinated hardware test, capture the launch output from the workspace root.
+
+```bash
+./deploy.sh robot_backend:=canivore 2>&1 | tee /tmp/canivore-startup.log
+```
+
+With the four wheel IDs configured and the remaining joints set to `-1`, expect four
+configuration times, a wait for 20 signals, and `Activated`. The bus selector `*`
+means Phoenix can choose any CANivore. It does not identify which adapter was chosen.
+
+- If configuration stops at a joint, check its CAN ID and Phoenix error. The next
+  line reports bus status if available.
+- Warnings from `SetUpdateFrequencyForAll` or `OptimizeBusUtilization` indicate a problem
+  setting up status traffic. The frequency shown at activation is the requested rate.
+- `WaitForAll` reports the elapsed time and result. Check the individual signal errors
+  below it. A non-OK position status on any connected joint blocks activation. Other
+  signal warnings and the aggregate wait result alone do not.
+- The bus snapshot at activation or configuration failure includes utilization, bus-off
+  and transmit-queue-full counts, and receive (REC) and transmit (TEC) error counters.
+  If Phoenix cannot read bus status, the log shows the query error instead.
+
 ## Behavior notes
 
-- **Activation fails** if any connected device doesn't answer, with the joint name and CAN ID in
-  the error. Nothing moves in that case.
 - **Lost contact** while running makes `read()` return an error; the controller manager then
   deactivates the hardware and every motor is set to neutral.
 - **Soft limits without `initial_position`** (talonfx) log a warning: the encoder reads 0
