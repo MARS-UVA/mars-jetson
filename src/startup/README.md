@@ -90,6 +90,26 @@ parameter files without hardware.
 
 ## Hardware obstacle mapping
 
+On hardware, `oakd.launch.py` starts six PCL filters in
+`/rgbd_cropbox_container`. Each camera's `rgbd/points` cloud passes through
+three CropBoxes for its arm and drum, arm link and the chassis. Blue uses
+the front arm TF and orange uses the rear. Nav2 reads the resulting
+`sensor_msgs/msg/PointCloud2` streams in their original optical frames.
+The raw images used for AprilTag detection are unchanged.
+
+With the robot stationary and the hardware launch running, check both paths
+in a sourced terminal.
+
+```bash
+ros2 component list
+timeout 6 ros2 topic hz /rgbd_blue/points_filtered
+timeout 6 ros2 topic hz /rgbd_orange/points_filtered
+```
+
+Expect three components per camera and continuous updates near 10 Hz.
+In RViz, compare each raw and filtered cloud in `base_link`. Confirm that
+the arms disappear while an obstacle beyond each drum remains visible.
+
 The hardware LiDAR launch passes `/unilidar/assembled_cloud` through five
 `pcl_ros::CropBox` components. The boxes in `config/cropboxes` remove the
 front and rear arms, their links and the chassis using TF. RTAB-Map reads
@@ -198,14 +218,10 @@ Depth is expected as `32FC1` in meters. The optical frame uses +Z forward,
 The native point cloud uses +X forward, +Y left, +Z up. A separate bridge sets
 its header frame to `rgbd_blue_link`, preserving the optical frame for images.
 This corrects the cloud's frame label without rotating its point coordinates.
-The self-filters run in separate `/lidar_cropbox_container` and
-`/rgbd_cropbox_container` component containers. Use `ros2 component list` to
-check which filters loaded into each container.
 
 Both simulated RGB-D cameras run at 320×240 and 10 Hz with an 87-degree horizontal
 field of view. RGB clipping spans 0.10–10 m. Depth clipping spans 0.20–10 m
-to model the OAK-D Wide near range. The CropBox filters remove robot geometry
-from the point clouds used by Nav2. The simulation omits stereo matching,
+to model the OAK-D Wide near range. The simulation omits stereo matching,
 the camera IMU and the hardware driver.
 
 Configuration locations:

@@ -55,6 +55,17 @@ costmaps' nested ROS node namespaces when editing these files.
 
 ## Local obstacle heights
 
+On `serial` and `canivore`, the local voxel layer marks and clears obstacles
+from `/rgbd_blue/points_filtered` and `/rgbd_orange/points_filtered`
+(`sensor_msgs/msg/PointCloud2`). Both streams come from the
+[hardware camera filters](../startup/README.md#hardware-obstacle-mapping).
+Gazebo and mock retain the `rgbd/points` topics under each camera namespace.
+
+With hardware Nav2 active, run `ros2 node info /local_costmap/local_costmap`
+and check for both filtered subscriptions. To check topic selection offline,
+run `python3 -m pytest -q src/robot_navigation/test/test_navigation_launch.py -k camera_cloud_sources`
+in a sourced workspace.
+
 The hardware launch forwards `robot_backend` to Nav2. For `serial` and `canivore`,
 the local voxel grid starts at Z = −0.15 m in `odom`. Both RGB-D cameras, optional
 LiDAR and the voxel layer accept points starting at −0.08 m, about 4.7 cm above

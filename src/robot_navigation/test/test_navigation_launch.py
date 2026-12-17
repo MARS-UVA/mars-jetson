@@ -61,6 +61,16 @@ def launch_overrides(node):
     return result
 
 
+@pytest.mark.parametrize('backend', ['serial', 'canivore', 'gazebo', 'mock'])
+def test_camera_cloud_sources(backend):
+    nodes = expanded_nodes(robot_backend=backend)
+    local = parameters(nodes['controller_server'])['local_costmap']['local_costmap']
+    voxel = local['ros__parameters']['voxel_layer']
+    suffix = 'points_filtered' if backend in ('serial', 'canivore') else 'rgbd/points'
+    for camera in ('rgbd_blue', 'rgbd_orange'):
+        assert voxel[camera]['topic'] == f'/{camera}/{suffix}'
+
+
 @pytest.mark.parametrize('backend,origin,minimum', [
     ('canivore', -0.15, -0.08),
     ('serial', -0.15, -0.08),
