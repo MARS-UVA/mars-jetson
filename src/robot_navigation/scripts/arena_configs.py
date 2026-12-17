@@ -23,3 +23,32 @@ ARENA_CONFIGS = {
         'berm': {'center': (5.38, 0.75), 'dimensions': (2.2, 0.9)},
     },
 }
+
+
+def _practice_arena():
+    """Fit the NASA layout to a 12 ft square, keeping the same origin and headings."""
+    nasa = ARENA_CONFIGS['ARENA_NASA']
+    side = 12 * 0.3048
+
+    def scale(x, y):
+        return x / 6.88 * side, y / 5.0 * side
+
+    def approach(key):
+        x, y, yaw = nasa[key]
+        return (*scale(x, y), yaw)
+
+    return {
+        'excavation_approach': approach('excavation_approach'),
+        'start_approach': approach('start_approach'),
+        'zones': {
+            name: [scale(x, y) for x, y in vertices]
+            for name, vertices in nasa['zones'].items()
+        },
+        'berm': {
+            'center': scale(*nasa['berm']['center']),
+            'dimensions': scale(*nasa['berm']['dimensions']),
+        },
+    }
+
+
+ARENA_CONFIGS['ARENA_12X12'] = _practice_arena()

@@ -307,5 +307,23 @@ def test_arena_override(sim_time):
         'lifecycle_manager_navigation', 'navigate_to_region', 'arena_markers_node', 'berm_danger'}
 
 
+def test_practice_arena():
+    configs = runpy.run_path(str(ROOT / 'scripts/arena_configs.py'))['ARENA_CONFIGS']
+    nodes = expanded_nodes(arena_name='ARENA_12X12', robot_backend='canivore')
+    name = launch_overrides(nodes['arena_markers_node'])['arena_name']
+    assert name == 'ARENA_12X12'
+    arena = configs[name]
+    for axis in (0, 1):
+        coords = [p[axis] for zone in arena['zones'].values() for p in zone]
+        assert (min(coords), max(coords)) == pytest.approx((0, 3.6576))
+        bounds = [p[axis] for p in arena['zones']['Construction zone']]
+        center = arena['berm']['center'][axis]
+        half = arena['berm']['dimensions'][axis] / 2
+        assert min(bounds) < center - half < center + half < max(bounds)
+    for key in ('excavation_approach', 'start_approach'):
+        x, y, yaw = configs['ARENA_NASA'][key]
+        assert arena[key] == pytest.approx((x * 3.6576 / 6.88, y * 3.6576 / 5, yaw))
+
+
 def test_empty_arena_omits_markers():
     assert 'arena_markers_node' not in expanded_nodes(arena_name='')

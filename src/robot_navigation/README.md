@@ -220,6 +220,20 @@ ros2 launch robot_navigation navigation.launch.py arena_name:=ARENA_NASA
 ros2 run robot_navigation arena_markers_node --ros-args -p arena_name:=ARENA_NASA
 ```
 
+For the 12 ft × 12 ft practice arena, pass `arena_name:=ARENA_12X12` to
+the launch command. To preview the markers alone in RViz, run
+
+```bash
+ros2 run robot_navigation arena_markers_node --ros-args -p arena_name:=ARENA_12X12
+```
+
+The outlines should span 0 to 3.6576 m on both map axes. Each axis scales
+independently from the NASA layout, including the berm mask and both approach
+positions. Headings stay fixed. Check AprilTag priors separately because
+arena selection leaves localization unchanged. Bruno's fixed entry target
+at Y = 0.90 m lies just outside the scaled berm (upper edge Y ≈ 0.88 m).
+Verify the physical layout before using one-cycle autonomy.
+
 Add arena entries in `scripts/arena_configs.py` using zone vertices in meters,
 plus the berm center and dimensions. The initial berm placement is approximate
 and centered within the construction zone. Arena selection is read at startup.
