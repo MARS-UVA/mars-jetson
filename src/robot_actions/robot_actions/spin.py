@@ -44,7 +44,7 @@ class SpinServer(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         odom_topic = self.declare_parameter('odom_topic', '/ground_truth/odom').value
-        self.declare_parameter('speed', 0.4)
+        self.declare_parameter('speed', 1.2)
         self.create_subscription(Odometry, odom_topic, self.on_odometry, qos_profile_sensor_data)
         self.velocity = self.create_publisher(Twist, 'cmd_vel/spin', 1)
         self.server = ActionServer(

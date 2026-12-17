@@ -21,8 +21,8 @@ def server(monkeypatch):
         velocity=Mock(), result=Mock(), get_logger=Mock(), odom_received=20.0,
         yaw=0.0, odom_frame='odom', previous_yaw=0.0, turned_angle=0.0, started=19.0,
         target_angle=None, progress_error=math.pi / 2, progress_time=19.0,
-        tf_buffer=Mock(), busy=False, turn_speed=0.4,
-        get_parameter=Mock(return_value=SimpleNamespace(value=0.4)),
+        tf_buffer=Mock(), busy=False, turn_speed=1.2,
+        get_parameter=Mock(return_value=SimpleNamespace(value=1.2)),
     )
     node.command_turn = lambda error: SpinServer.command_turn(node, error)
     node.finish = lambda outcome: SpinServer.finish(node, outcome)
@@ -81,7 +81,7 @@ def test_absolute_goal_uses_shortest_turn_across_yaw_wrap(server):
     server.goal.request = Spin.Goal(index=Spin.Goal.ABSOLUTE, angle=math.radians(-170))
     SpinServer.tick(server)
     assert server.target_angle == pytest.approx(math.radians(20))
-    assert server.velocity.publish.call_args.args[0].angular.z == 0.4
+    assert server.velocity.publish.call_args.args[0].angular.z == 1.2
     server.yaw = math.radians(-169)
     SpinServer.tick(server)
     assert server.result.set_result.call_args.args[0].success

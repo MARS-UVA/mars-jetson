@@ -23,13 +23,13 @@ workspace to check the routines and their action lifecycle with mocked ROS
 objects. The tests run without Gazebo or hardware.
 
 The Spin worker reads `nav_msgs/msg/Odometry`. Startup selects
-`/ground_truth/odom` in Gazebo and Point-LIO's `/aft_mapped_to_init`
+`/ground_truth/odom` in Gazebo and `/odom_corrected`
 on other backends. A standalone worker accepts an `odom_topic` parameter.
 Spin goals use radians. `index: 0` requests a relative turn, and `index: 1`
 requests an absolute heading. Set `frame_id` to use a different frame
 such as `map`. The worker resolves it through TF and aborts without turning
 if the transform is unavailable. The `/robot_spin` node's `speed` parameter
-sets the positive angular speed in rad/s and defaults to 0.4. The worker reads
+sets the positive angular speed in rad/s and defaults to 1.2. The worker reads
 it when it accepts a goal and commands that speed throughout the turn.
 It publishes angular velocity
 on `/cmd_vel/spin` (`geometry_msgs/msg/Twist`). It stops on every terminal
