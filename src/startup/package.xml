@@ -46,6 +46,7 @@
   <exec_depend>robot_perception_interfaces</exec_depend>
   <exec_depend>serial_msgs</exec_depend>
   <exec_depend>point_lio</exec_depend>
+  <exec_depend>robot_odometry</exec_depend>
   <exec_depend>unitree_lidar_ros2</exec_depend>
 
   <exec_depend>ros_gz_bridge</exec_depend>

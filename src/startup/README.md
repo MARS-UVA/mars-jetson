@@ -23,6 +23,36 @@ Expect four passes. During hardware bringup, run
 roll of ±180°, pitch of 0° and yaw of 157.5°. In RViz with fixed frame
 `base_link`, a target directly toward blue should appear along +X.
 
+## Hardware odometry
+
+The hardware LiDAR launch starts stock Point-LIO and the
+[odometry adapter](../robot_odometry/README.md). Before deploying, remove any
+local sensor-to-base correction in Point-LIO's `src/laserMapping.cpp` and
+rebuild `point_lio`. Applying the mount twice will give incorrect motion.
+
+```bash
+colcon build --symlink-install --packages-select point_lio robot_odometry startup
+source setup_terminal.sh
+python3 -m pytest -q src/startup/test/test_hardware_odometry.py
+```
+
+The test checks launch settings without starting drivers. During a coordinated
+hardware run, start level and stationary with the normal hardware launch.
+In a second sourced terminal, check the pipeline once the L2 is producing clouds.
+
+```bash
+ros2 topic echo /point_lio/odom --once --no-arr
+ros2 topic info /odom_corrected --verbose
+ros2 run tf2_ros tf2_echo odom base_link
+```
+
+Point-LIO publishes raw `point_lio_odom` to `unilidar_imu` motion on
+`/point_lio/odom` and broadcasts its separate TF on `/point_lio/tf`.
+The adapter should be the only publisher of `/odom_corrected` and the
+`odom` to `base_link` transform on `/tf`. Both odometry topics use
+`nav_msgs/msg/Odometry`. Check that the pose stays near the origin at rest,
+blue-forward travel gives positive local X velocity, and a left turn increases yaw.
+
 ## Hardware RTAB-Map database
 
 On `serial` and `canivore`, each launch with `enable_rtabmap:=true` starts a

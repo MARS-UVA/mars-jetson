@@ -1,8 +1,7 @@
+"""Publish base odometry from stock Point-LIO and the fixed L2 mount."""
 
 from launch import LaunchDescription
-from launch.actions import GroupAction, DeclareLaunchArgument
-from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
@@ -25,39 +24,28 @@ def generate_launch_description():
             'filter_size_map': 0.1,  # Options: 0.5, 0.3, 0.15, 0.1
             'cube_side_length': 1000.0,  # Option: 1000
             'runtime_pos_log_enable': False,  # Option: True
-            'odom_only': True, # Option: False
-            'odom_header_frame_id': "odom",     # Default: "camera_init"
-            'odom_child_frame_id': "base_link", # Default: "aft_mapped"
+            'odom_only': True,
+            'odom_header_frame_id': 'point_lio_odom',
+            'odom_child_frame_id': 'unilidar_imu',
         }
     ]
 
-    # odom_tf_publisher = Node(
-    #     package='tf2_ros',
-    #     executable='static_transform_publisher',
-    #     name='odom_to_base_link_tf',
-    #     output='screen',
-    #     arguments=[
-    #         '--x', '0', '--y', '0', '--z', '0',
-    #         '--roll', '0', '--pitch', '0', '--yaw', '3.14159265',
-    #         '--frame-id', 'base_corrector',
-    #         '--child-frame-id', 'base_link',
-    #     ],
-    # )
-
-    # Node definition for laserMapping with Point-LIO
+    # Point-LIO publishes both odometry and TF. Only the adapter may publish
+    # corrected base motion on the shared topics.
     laser_mapping_node = Node(
         package='point_lio',
         executable='pointlio_mapping',
         name='laserMapping',
         output='screen',
         parameters=laser_mapping_params,
-        # prefix='gdb -ex run --args'
+        remappings=[
+            ('/odom_corrected', '/point_lio/odom'),
+            ('/tf', '/point_lio/tf'),
+        ],
     )
-
-    # Assemble the launch description
-    ld = LaunchDescription([
-        laser_mapping_node,
-        # odom_tf_publisher,
-    ])
-
-    return ld
+    adapter = Node(
+        package='robot_odometry',
+        executable='point_lio_adapter',
+        output='screen',
+    )
+    return LaunchDescription([laser_mapping_node, adapter])

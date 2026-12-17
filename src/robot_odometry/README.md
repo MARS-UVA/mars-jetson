@@ -1,7 +1,8 @@
 # robot_odometry
 
 `point_lio_adapter` converts the unmodified Point-LIO submodule's IMU motion into
-blue-forward Bruno odometry. It is standalone until the hardware launch is wired up.
+blue-forward Bruno odometry. The [hardware launch](../startup/README.md#hardware-odometry)
+starts it alongside Point-LIO.
 
 ## Build and verify without hardware
 
@@ -19,7 +20,8 @@ motion after a turn, rotation with an offset IMU, timestamps and covariance.
 
 ## Run and connect
 
-Run `ros2 run robot_odometry point_lio_adapter` after configuring these inputs.
+For standalone tests, run `ros2 run robot_odometry point_lio_adapter` with the
+inputs below. The hardware launch already starts one instance.
 All names below assume the root namespace and the same ROS clock on both nodes.
 
 - Publish a fixed path from `base_link` to `unilidar_imu` on `/tf_static` using the
