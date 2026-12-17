@@ -2,6 +2,12 @@
 
 For navigation goals on the RTAB-Map map, see [Optional Nav2 navigation](NAVIGATION.md).
 
+## CANivore drive direction
+
+The four wheels default to `inverted: false` in [canivore.yaml](config/canivore.yaml).
+During a coordinated hardware check, verify that positive linear X drives toward
+the blue drums and positive angular Z turns left when facing blue.
+
 ## Hardware RTAB-Map database
 
 On `serial` and `canivore`, each launch with `enable_rtabmap:=true` starts a
