@@ -13,6 +13,7 @@
 
     rgb:
       i_publish_topic: true
+      i_enable_lazy_publisher: false
       i_fps: 15.0
       i_width: 512
       i_height: 320
@@ -21,16 +22,19 @@
       i_synced: true
     
     left:
+      i_enable_lazy_publisher: false
       i_fps: 30.0
       i_width: 512
       i_height: 320
 
     right:
+      i_enable_lazy_publisher: false
       i_fps: 30.0
       i_width: 512
       i_height: 320
 
     stereo:
+      i_enable_lazy_publisher: false
       i_fps: 30.0
       i_width: 512
       i_height: 320

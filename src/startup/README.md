@@ -72,10 +72,17 @@ left and right monochrome inputs and stereo depth. The settings live in
 `config/oakd_params_blue.yaml` and
 `config/oakd_params_orange.yaml`. Gazebo has separate camera settings.
 
-After restarting the hardware launch, check each camera in a sourced terminal.
+Both cameras disable lazy publishing on RGB, left, right and stereo so
+enabled streams can start without a diagnostic subscriber. This leaves
+the choice of which topics to publish unchanged.
+
+After restarting hardware with Nav2, first check the local costmap log for
+stale observation buffers before opening RViz or subscribing to clouds.
+Then check each camera in a sourced terminal.
 
 ```bash
 for side in blue orange; do
+  ros2 param dump "/rgbd_$side" | grep i_enable_lazy_publisher
   for stream in rgb stereo; do
     echo "$side $stream"
     ros2 topic echo --once "/rgbd_$side/$stream/camera_info" | grep -E '^(width|height):'
@@ -84,7 +91,8 @@ for side in blue orange; do
 done
 ```
 
-Expect width 512, height 320 and roughly 15 synchronized clouds per second
+Expect four false lazy-publisher settings per camera, width 512, height 320
+and roughly 15 synchronized clouds per second
 per camera. Check that updates continue without repeated Sync node warnings.
 Check that each camera still detects a surveyed tag at the intended distance.
 Run `python3 -m pytest -q src/startup/test/test_oakd_config.py` to check the
