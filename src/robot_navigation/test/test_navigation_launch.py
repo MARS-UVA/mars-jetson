@@ -239,7 +239,10 @@ def test_controller_selection_keeps_plugin_name_and_shared_checkers(controller):
         assert server['FollowPath']['allow_reversing'] is True
         assert server['FollowPath']['use_rotate_to_heading'] is False
         follow = server['FollowPath']
-        assert follow['desired_linear_vel'] == 0.40
+        assert follow['desired_linear_vel'] == 0.80
+        smoother = parameters(nodes['velocity_smoother'])['velocity_smoother']['ros__parameters']
+        assert smoother['max_velocity'][0] == follow['desired_linear_vel']
+        assert smoother['min_velocity'][0] == -follow['desired_linear_vel']
         assert follow['use_velocity_scaled_lookahead_dist'] is False
         assert follow['lookahead_dist'] == 0.25
         assert follow['use_collision_detection'] is True

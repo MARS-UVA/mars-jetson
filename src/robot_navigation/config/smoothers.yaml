@@ -15,8 +15,8 @@ velocity_smoother:
     smoothing_frequency: 20.0
     feedback: OPEN_LOOP
     scale_velocities: false
-    max_velocity: [0.60, 0.0, 2.40]
-    min_velocity: [-0.40, 0.0, -2.40]
+    max_velocity: [0.80, 0.0, 2.40]
+    min_velocity: [-0.80, 0.0, -2.40]
     max_accel: [0.60, 0.0, 3.60]
     max_decel: [-0.60, 0.0, -3.60]
     odom_topic: /odom

@@ -8,10 +8,9 @@ controller_server:
       plugin: point_and_turn_controller::PointAndTurnController
 
       # Speeds. The velocity smoother (smoothers.yaml) still applies its
-      # 0.60 m/s, 2.40 rad/s and 0.60 m/s^2 limits on top of these.
+      # 0.80 m/s, 2.40 rad/s and 0.60 m/s^2 limits on top of these.
       #
-      # Match the smoother's reverse limit so forward and reverse segments
-      # drive at the same speed.
+      # Use the same speed limit for forward and reverse segments.
       max_linear_speed: 0.40
       # Braking profile v = sqrt(2 * decel * remaining). Below the smoother's
       # 0.60 m/s^2 so the smoother never has to cut the braking short.

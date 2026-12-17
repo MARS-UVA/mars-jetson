@@ -12,8 +12,9 @@ controller_server:
       # Smac provides orientations for both forward and reverse segments.
       use_path_orientations: true
 
-      # Match the smoother's reverse limit and track bends with a closer target.
-      desired_linear_vel: 0.40
+      # Match the smoother's forward and reverse limits.
+      desired_linear_vel: 0.80
+      # Track bends with a closer target.
       use_velocity_scaled_lookahead_dist: false
       lookahead_dist: 0.25
       # Default 0.1. Match MPPI and the local costmap; RTAB-Map's TF lags

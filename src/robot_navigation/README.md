@@ -83,7 +83,7 @@ for a clear floor and a marked 17 cm pipe within camera range outside the footpr
   to this package's installed `config` directory.
 - `controller` selects `rpp` (default), `mppi` or `pnt`.
   The default uses the rotation shim for path entry and final alignment.
-  RPP tracks forward and reverse segments at up to 0.40 m/s. It uses a
+  RPP tracks forward and reverse segments at up to 0.80 m/s. It uses a
   fixed 0.25 m lookahead to follow bends more closely. This distance also
   limits how far RPP projects the commanded arc for collision checks.
   The lookahead does not guarantee a maximum lateral error.
@@ -322,5 +322,5 @@ source setup_terminal.sh
 ros2 topic echo /cmd_vel/navigation --field linear.x
 ```
 
-Expect up to 0.40 m/s forward and −0.40 m/s in reverse. RPP can slow down
+Expect up to 0.80 m/s forward and −0.80 m/s in reverse. RPP can slow down
 near obstacles, on bends and when approaching the goal.
